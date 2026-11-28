@@ -1,12 +1,13 @@
-# FreeArc Writer
+# FreeArc writer
 
-XFU creates real plaintext FreeArc archives through a C library backend, without
-launching FreeArc or another helper. This is the `ArC\x01` FreeArc container,
-not the older SEA ARC format. The implementation follows the archive author's
+XFileUnpacker creates plaintext FreeArc containers (`ArC\x01`) through its
+in-process C backend. The implementation follows the archive author's
 [format description](https://github.com/Bulat-Ziganshin/FA/blob/master/FreeArc-archive-format.md)
 and the original
 [directory](https://github.com/mirror/freearc/blob/master/ArhiveDirectory.hs) and
 [control-block serialization](https://github.com/mirror/freearc/blob/master/ArhiveStructure.hs).
+
+## Create and verify an archive
 
 ```text
 xfu a output.arc first.txt second.txt
@@ -18,7 +19,7 @@ xfu t output.arc --reader freearc
 xfu x output.arc --reader freearc -ooutput
 ```
 
-## Supported Output
+## Supported output
 
 The writer accepts multiple individual regular files, including empty files.
 It writes an independent stored or raw LZMA data block for each file, UTF-8 names,
@@ -33,16 +34,22 @@ xxfclib's raw LZMA1 encoder, with levels `0` through `5` and default
 level `5`. Level `0` in LZMA mode is fast compression, not stored output.
 Other methods and levels return an error instead of being silently ignored.
 Directory recursion, links, encryption, custom options, outer filters, recovery
-records and update-in-place are not supported. The ordinary container writer
-does not add a self-extracting stub; the separate Windows selector below does.
-Timestamps
-are recorded as the FreeArc minimum value, the Unix epoch; permissions and other
-filesystem metadata are not preserved. CRC-32 is an integrity check, not
+records and update-in-place are not supported. Use the [Windows SFX selector](#windows-self-extracting-output) to add an
+extraction stub. Member timestamps use the FreeArc minimum value, the Unix
+epoch. Permissions and other filesystem metadata are omitted. CRC-32 is an integrity check, not
 cryptographic authentication.
 
-The current limits are 100,000 files, 256 MiB per file, a name shorter than
-32,767 UTF-8 bytes, and 64 MiB per control block. Data is processed in 64 KiB chunks
-with cancellation checks; the writer does not buffer complete file contents.
+### Writer limits
+
+| Limit | Maximum |
+| --- | --- |
+| Input files | 100,000 |
+| Individual file size | 256 MiB |
+| UTF-8 member name | Fewer than 32,767 bytes |
+| Control block | 64 MiB |
+
+The writer processes data in 64 KiB chunks and checks for cancellation
+between chunks.
 LZMA dictionaries are capped at 16 MiB (the default level requests up to 16 MiB), and the
 encoder's estimated allocation must not exceed 256 MiB. High presets therefore
 do not request their usual larger dictionaries. This encoder workspace is
@@ -52,7 +59,7 @@ reading. `native freearc read=partial create=yes` describes this limited writer
 and the existing native reader, not every compression/encryption option offered
 by FreeArc.
 
-## Output Safety
+## Output safety
 
 All inputs are validated before a staging file is created. Source links,
 directories, missing files and the destination itself, including hard-link
@@ -64,7 +71,7 @@ Source size and EOF are checked, but input contents are not snapshotted.
 Concurrent same-size modification is not detected and does not provide a
 point-in-time consistency guarantee.
 
-## Windows Self-Extracting Output
+## Windows self-extracting output
 
 ```text
 xfu a archive.exe first.txt second.txt --format=freearc_sfx

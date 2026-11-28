@@ -1,5 +1,7 @@
 # XFileUnpacker reference
 
+[Source and dependencies](#source-dependencies) · [Windows build](#build-on-windows) · [Linux and macOS build](#build-on-linux-and-macos) · [Command line](#command-line) · [GUI and TUI](#gui-and-tui)
+
 A C11 archive unpacker with three applications built from one CMake project:
 
 | Application | Interface |
@@ -20,6 +22,8 @@ desktop widget and compact `XXWIDGETS_ARCHIVEVIEW` terminal view. The applicatio
 use Qt or C++. On macOS, the native xxwidgets backend uses its existing
 private AppKit bridge in Objective-C.
 
+## Encrypted archives
+
 Encrypted archives are marked explicitly in every frontend. GUI and TUI show
 an encrypted archive status and member details; the desktop member table also
 marks encrypted rows in Attributes. When a password is needed, one notice
@@ -33,6 +37,8 @@ with `-p<password>` or `--password-env=<name>` without reading stdin. JSON/XML
 include an `encrypted` flag on entries and typed `encryption` events. Failed
 decryption reports that the password may be incorrect or the encrypted data
 damaged; ordinary parse errors do not imply encryption.
+
+## Reader and writer support
 
 Native container readers cover compressed streams, game and resource packages,
 disk wrappers and installers.
@@ -61,6 +67,11 @@ Flate, LZW, ASCII85, ASCIIHex and RunLength filters and TIFF/PNG predictors are
 decoded; JPEG and JPEG 2000 streams retain their encoded image bytes. PDF carving
 uses the validated document extent. Encrypted documents and unsupported filters
 refuse extraction. Page rendering and page-text interpretation are not provided.
+
+Use the [executable payload guide](ARCHIVE_FORMATS.md#executable-payloads)
+to list, test, or extract Windows py2exe and Nuitka onefile launchers.
+py2exe yields marshalled bytecode. Nuitka yields the compiled program and
+bundled files.
 
 The native `pyc` reader handles Python compiled modules with version-aware
 headers and bounded marshal code-object parsing. The PYC extractor carves the
@@ -138,6 +149,8 @@ or archive libraries.
 GARbro selectors and automatic GARbro fallback are unavailable in the
 xxfclib-only build. Native game and resource readers remain selectable.
 
+### Choose an unpack handle
+
 The GUI and TUI have an **Unpack** combobox populated with unpack handles
 (`xx_unpack_handle_t`), independently of physical `XX_FILE_TYPE_*` identification.
 A `sample.tar.gz` offers `GZ` and `TAR_GZ`, with `TAR_GZ` selected automatically.
@@ -160,6 +173,8 @@ readers. If no unpack handles are found it validates extension hints. With
 `deep=true`, it then tries structural readers if the earlier stages still
 found none. Readers that require an explicit raw geometry/import profile are
 not automatically guessed from arbitrary data.
+
+### Compatibility with older files
 
 Compatibility includes single-member LZIP version 0 streams, older PYZ tables
 with little-endian offsets or dictionary entries, LOFI `gzip`/`gzip-6`/`gzip-9`
@@ -187,6 +202,8 @@ INFTool self-extractors expose their validated CAB payloads, including their
 historical size-dependent byte mask, and older ZIP local-record payloads ending
 in RSFX. ZIP directory reconstruction preserves the encrypted member bytes and
 forwards the supplied password. Installer code is never run.
+
+### Supply or recover passwords
 
 The command line accepts `-p<password>` for extraction, listing and testing.
 Use `--password-env=<name>` to read a password from an environment variable;
@@ -234,6 +251,8 @@ a scrollable, selectable dialog with **Copy all**. Other frontends expose a
 and writing capabilities vary by format. The library API is
 `xx_format_get_supported_file_types()` in `xx_format.h`; release its returned
 list of `xx_file_type_t` with `xx_list_destroy()`.
+
+### Progress and cancellation
 
 Extraction, including selected members, runs on a worker thread. The GUI and
 TUI use xxwidgets' modal process dialog only while work remains unfinished
@@ -387,10 +406,12 @@ in `src/cli.c` and uses the shared xxfclib engine for archive operations.
 ```text
 xfu x <archive> [-o<dir>]     Extract with full paths
 xfu l <archive> [--advanced]  List contents, optionally with all metadata
-xfu t <archive> [--verbose]  Test in memory; percentage or member results
+xfu t <archive> [--verbose]   Test in memory, with progress or member results
 xfu p <archive>               Retrieve verified embedded passwords
 xfu a <archive> <file>...     Add files to a new archive
 ```
+
+### Structured output
 
 Add `--json` (`-j`) or `--xml` (`-x`) after an archive or information
 command to write one machine-readable document. The formats are mutually
@@ -398,6 +419,8 @@ exclusive and may be selected only once. Structured output covers archive
 creation, listing, testing, extraction and password retrieval, plus
 `--version`, `--formats`, `--capabilities` and `--raw-profiles`. Diagnostics,
 member metadata and the final process status stay inside that document.
+
+### Paths and quoting
 
 Command letters are case-insensitive. The default output directory is the
 current directory. Quote paths with spaces, including the entire `-o`
@@ -559,6 +582,8 @@ The **Force** checkbox, enabled by default, gives **Extract** the same salvage
 as `--force` on the command line: a damaged member keeps the readable part of
 its stream, its line says `PARTIAL`, and the summary counts it as partial.
 
+### Password field
+
 Both the GUI and TUI have an editable **Password** field for listing, testing
 and extraction. A successfully opened archive autofills it when its reader
 recovers an embedded password. Selecting a member shows that member's password
@@ -578,6 +603,8 @@ automatic handling of archives with different password groups.
 An embedded password containing control bytes appears under **Password
 (escaped)**: `\\` represents a backslash and `\xHH` a control byte. Operations
 use the original recovered value. Editing the field switches to literal input.
+
+### Member details
 
 The **Advanced** checkbox adds columns for every property supplied by the
 reader, plus record header/data offsets and sizes. It also shows a scrollable
@@ -614,6 +641,8 @@ when present. Unknown metadata IDs are retained. Toggle it without changing
 the current folder or selection. **Info** provides selectable, scrollable text.
 The TUI shows the selected record's properties when Advanced is checked.
 
+### Browse and select members
+
 Folder views show immediate children. For example, a DOCX file opens at the
 ZIP root; enter `word/` to see its contents, then `_rels/` or `theme/` for their
 files. Folders inferred from member paths are navigation rows rather than
@@ -640,6 +669,8 @@ name, **Info** shows
 metadata, and **View > Operation log** toggles the operation log. A double-click
 on a file shows its information. **Tools > Cancel operation** requests
 cancellation of the active operation.
+
+### Terminal and other desktop interfaces
 
 The TUI and other desktop backends retain path fields: enter `Archive` (or pick
 it with `Browse...` in the Linux GUI) and select `Open (l)`, then enter `Output`

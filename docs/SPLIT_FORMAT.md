@@ -1,8 +1,8 @@
-# Numbered Split Volumes
+# Numbered split volumes
 
-XFU can create and join raw numbered volumes in process, without the optional
-7-Zip helper. This operation splits one file into consecutive byte ranges; it
-does not compress data or add an archive header.
+XFileUnpacker creates and joins numbered volumes in process. Each volume
+holds a consecutive byte range of the original file. The series uses raw
+bytes with no archive header.
 
 ```text
 xfu a output.001 input.bin --volume-size=10M
@@ -12,6 +12,8 @@ xfu t output.001 --reader split
 xfu x output.001 --reader split -ojoined
 ```
 
+## Create a volume series
+
 Creation accepts one regular file. A destination ending in `.001` names the
 first part directly; otherwise `--format=split` appends `.001`. Parts are named
 `.001` through `.999`, with a default maximum part size of 10 MiB. The CLI's
@@ -19,6 +21,8 @@ first part directly; otherwise `--format=split` appends `.001`. Parts are named
 empty `.001` file; an exact multiple does not create an extra empty part.
 Compression, encryption, outer filters and custom archive options are not
 supported. Stored method aliases and compression level zero are accepted.
+
+## List, test, and join
 
 The reader starts only from `.001` and exposes one member named after the
 series prefix's basename. For example, `backup.bin.001` extracts as
@@ -34,6 +38,8 @@ The capability row is `native split read=partial create=yes`, reflecting the
 series limits and missing integrity metadata rather than unrestricted support
 for every application's multipart archive conventions.
 
+## Progress and exit messages
+
 Reading logs like the other readers: `<first>: Numbered split file`, the
 member's line (its size and name when listing, `  name -- OK` when testing,
 `  name` when extracting, or `  name -- FAILED`), then `1 member(s)` or
@@ -44,7 +50,7 @@ read in full. Creation lists the input file, then
 `<first>: 1 file(s) as split in N volume(s)`. Progress advances one volume at a
 time.
 
-## Limits And Safety
+## Limits and safety
 
 Raw split volumes contain neither checksums nor a recorded final volume count.
 TEST verifies readability and the supported series structure; it cannot detect

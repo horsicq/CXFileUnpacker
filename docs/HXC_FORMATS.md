@@ -1,6 +1,10 @@
 # HxC disk image formats
 
+[Structured readers](#structured-readers) · [Raw disk images](#explicit-raw-geometry) · [XML descriptors](#xml-descriptors) · [Coverage audit](HXC_COVERAGE.md)
+
 The [HxC input format list](https://hxc2001.com/docs/gotek-floppy-emulator-hxc-firmware/pages/emulation-from-images.html) was audited on 2026-10-03 against HxCFloppyEmulator commit `3c9ab41127991797f0a9563f529f602fdb177e36`. The audit maps all 210 table rows: 50 firmware entries, 91 software modules and 69 XML presets. Existing readers cover many aliases. This update adds 23 container/track readers, one explicit raw-layout reader with 102 named profiles, and one XML descriptor reader. Format IDs previously assigned by xxfclib retain their values.
+
+## Structured readers
 
 | New reader | Extraction representation |
 | --- | --- |
@@ -29,7 +33,8 @@ These are original MIT implementations based on public format facts. Encoded tra
 
 ## Explicit raw geometry
 
-Headerless images cannot identify their geometry through file size or extension alone. List the profiles and choose one:
+Choose a profile that matches the disk geometry. Headerless images often
+share a size and extension across several formats.
 
 ```text
 xfu --raw-profiles
@@ -49,6 +54,8 @@ The public API in `xx_hxc_raw_floppy.h` provides profile enumeration and lookup,
 
 The published FLEX 40-cylinder descriptor appends cylinder 40. As HxC does, the reader omits that bounded trailer from the declared disk geometry; it preserves the full XML and reports the omitted declaration in metadata. Hard bounds, malformed structure, duplicate tracks/sector IDs, invalid hex and arithmetic overflow remain errors.
 
-AMIGA_FS, FAT12FLOPPY and SNES_SMC are host-input/image-generator operations, and BMP_IMAGE/BMP_DISK_IMAGE are exporters/generators. They introduce no additional input disk container. Their role and every page alias are recorded in the [coverage matrix](HXC_COVERAGE.md) and the machine-readable `tests/hxc_page_coverage.json`.
+AMIGA_FS, FAT12FLOPPY and SNES_SMC are host-input/image-generator operations, and BMP_IMAGE/BMP_DISK_IMAGE are exporters/generators. They introduce no additional input disk container. Their role and every page alias are recorded in the [coverage matrix](HXC_COVERAGE.md) and the machine-readable `tests/hxc_page_coverage.json` recorded in the audit.
+
+## Verification
 
 Verification includes independent structured-format byte fixtures, exact raw/XML extraction comparisons, a real Casio factory FZF control, all 102 compiled profiles, all primary XML presets, malformed inputs, checksum failures, resource limits, cancellation, short reads, ownership and nonzero base/cursor checks.

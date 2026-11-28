@@ -1,5 +1,7 @@
 # Native container formats (0.1.7)
 
+[Reader families](#reader-families) · [Compatibility fixes](#compatibility-fixes) · [Reader limits](#reader-limits)
+
 All three frontends share these native readers through xxfclib. Each format
 owns its source and public-header folders (`src/formats/<format>/` and
 `include/xxfclib/formats/<format>/`) and is registered through the ordinary
@@ -7,6 +9,8 @@ owns its source and public-header folders (`src/formats/<format>/` and
 enumerate and decode supported contents. Testing uses memory and reports
 aggregate progress by default. Verbose mode shows each member's result. Input installers and extracted
 programs are never executed by these readers.
+
+## Reader families
 
 | Family | Formats |
 | --- | --- |
@@ -18,8 +22,9 @@ programs are never executed by these readers.
 | Disk wrappers | DCP, Sony TCJN zlib images |
 
 This registers 44 reader entries, including a native replacement for the
-previously registered CRX type. All are read/extract support; this expansion
-does not add writers for proprietary formats.
+previously registered CRX type. These entries cover reading and extraction for the supported variants.
+
+## Compatibility fixes
 
 Existing readers also receive compatibility fixes for DiskDoubler folder-end
 records, empty and multipart Smart Install Maker cabinets, Excelsior installer
@@ -27,6 +32,8 @@ layouts, SuperDAT manifest variants, compressed PSARC, Safari WebArchive's
 three-byte plist offsets, empty Starkit archives, default no-overwrite extraction
 for FAT and Starkit, compressed AIN carriers, and
 Japanese CAB names selected from an unambiguous PE resource locale.
+
+## Reader limits
 
 DCS uses the Windows system Cabinet LZMS API and is currently Windows-specific.
 The added readers require no vendor extraction executable. Compression checks
@@ -54,6 +61,8 @@ Encrypted Fox SQZ records expose their recovered binary key as
 `embedded-key:HEX` credential metadata. This is a recovered key, not a claim to
 know the original user-entered password. Automatic decoding needs no password
 switch; the existing info, password retrieval and GUI/TUI controls can display it.
+
+## Implementation references
 
 The implementation notes and parser validation evidence are documented in
 xxfclib's `docs/NATIVE_CONTAINER_FORMATS.md` and `docs/STREAM_READERS_PROVENANCE.md`.

@@ -110,6 +110,7 @@ and a local dependency layout example.
 - [Detailed behaviour](docs/DETAILS.md): passwords, progress, limits, nested
   archives, extraction rules, GUI details.
 - [Archive formats](docs/ARCHIVE_FORMATS.md): writable formats and their limits.
+- [Installers and self-extracting archives](docs/INSTALLERS_AND_SFX.md)
 - [Native container formats](docs/NATIVE_CONTAINER_FORMATS.md)
 - [Format catalog and how to query your build](docs/CURRENT.md)
 - [HxC disk images](docs/HXC_FORMATS.md)

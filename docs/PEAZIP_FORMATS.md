@@ -1,7 +1,9 @@
-# PeaZip Compatibility
+# PeaZip compatibility
+
+[Capability report](#capability-report) · [Creation matrix](#creation-matrix) · [Reader gaps](#reader-gaps) · [Suffix aliases](#suffix-aliases) · [Verification](#verification)
 
 This audit compares XFileUnpacker with PeaZip 11.3.0 and its `sources` branch
-as inspected on 2026-10-10. PeaZip's current release uses Pea 1.33 and
+as inspected on 2026-10-10. The audited release uses Pea 1.33 and
 7-Zip / p7zip 26.03. PeaZip is a frontend for several archivers, not one
 all-format library. Its published extension count includes aliases, package
 containers, split-volume names and optional external programs.
@@ -17,7 +19,7 @@ compatibility with every compression method, encrypted variant or volume
 layout. The separate [archive matrix](ARCHIVE_FORMATS.md) describes the
 available archive writers and stream filters.
 
-## Capability Report
+## Capability report
 
 `xfu --capabilities` is the authoritative report for a built executable. It
 lists the retained application operations separately from the ordinary format
@@ -45,7 +47,7 @@ identifies an unavailable operation, including one whose only implementation
 needs a disabled helper process. The broad `--formats` detection list
 must not be used as an extraction or creation matrix.
 
-## Creation Matrix
+## Creation matrix
 
 This table covers PeaZip's creation families rather than every filename suffix.
 
@@ -77,14 +79,14 @@ matrix, and rejected methods return an error. Repair, update-in-place, recovery
 records, keyfile conventions and arbitrary custom backends are separate
 features, not new container formats.
 
-## Reader Gaps
+## Reader gaps
 
-The following are confirmed gaps, not missing suffixes:
+The table lists format-level limits in the available readers.
 
 | Family | Existing XFU Reader | Remaining Difference |
 | --- | --- | --- |
 | PEA | Unencrypted stored and DEFLATE streams | Password/HMAC/EAX streams expose no members; members continuing into another PEA volume cannot be extracted. |
-| FreeArc | Selected method chains | Supports storing, LZMA, rep, exe, delta and bounded LZP. Other chains such as tor, PPMd, GRZIP, dict and encryption are not unpacked. |
+| FreeArc | Selected method chains | Supports storing, LZMA, rep, exe, delta, and bounded LZP. The native reader also supports selected AES-256/CTR layouts. Unsupported stages include tor, PPMd, GRZIP, and dict. |
 | FreeArc SFX | Checked XFU PE-overlay locator plus native FreeArc reader | Generated XFU stubs are supported; unrelated third-party SFX layouts are not universally recognized. |
 | Brotli | Complete stream decoder | The stream has no embedded filename; decoder workspace and size limits apply. |
 | ZPAQ | Plaintext streaming and journaling | Encrypted archives without a plaintext signature are not recognized. |
@@ -109,7 +111,7 @@ and application packages are usually archive containers, not document
 rendering or package installation. ACE support in PeaZip may require the
 optional proprietary UnACE component; it is not an unconditional capability.
 
-## Suffix Aliases
+## Suffix aliases
 
 XFU recognizes these creation aliases without inventing new formats:
 
@@ -130,7 +132,7 @@ arbitrary input files. Ambiguous suffixes such as `.pak`, `.sar` and `.ppmd`
 are not forced to ZIP merely because PeaZip dispatches them to a common backend.
 Existing content-based reading remains available independently of the suffix.
 
-## Reader-Only PeaZip Families
+## Reader-only PeaZip families
 
 The xxfclib-only build keeps the Brotli, ZPAQ, BALZ and BCM in-process read
 paths without compiling their former application-side writers. QUAD, LPAQ,
@@ -147,7 +149,7 @@ An `a` request for one of these formats fails explicitly as unavailable in the
 xxfclib-only build. The same applies to `--format=7zip_sfx`; the build does not
 download or compile a 7-Zip SFX stub.
 
-## Retained Specialized Writers
+## Retained specialized writers
 
 ```text
 xfu a archive.pea first.bin second.bin --compression-level=2

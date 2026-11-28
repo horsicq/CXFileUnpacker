@@ -1,62 +1,15 @@
 # Archive formats and stream filters
 
-XFileUnpacker reads archives through xxfclib and writes them through native
-format adapters. `xfu --capabilities` is the runtime list of available
-`format` and `filter` operations. A detected file type in `xfu --formats`
-does not by itself mean that its payload can be extracted or created.
+Use the commands below to see what your XFileUnpacker build supports.
+
+| Command | What it shows |
+| --- | --- |
+| `xfu --capabilities` | Available readers, writers, and stream filters |
+| `xfu --formats` | Recognized file types, including inspection-only formats |
+
+[Reading](#reading) · [Executable payloads](#executable-payloads) · [Writing](#writing) · [Verification](#verification)
 
 ## Reading
-
-Automatic detection is the default. `--reader native` requests the same
-in-process detection explicitly. `--reader native:raw` treats an ordinary
-file as one archive member and uses the native decoder for a recognized
-compressed stream. `--reader native:<format>` selects a specific format
-reader, such as `native:tar` or `native:zip`; the reader still validates the
-input. Listing, testing, and extraction use the same reader path.
-`--reader native:empty` accepts a zero-byte archive with no members. The
-legacy CPIO read options `--options=cpio:hdrcharset=CP437` and
-`--options=cpio:pwb=1` decode CP437 filenames and PWB binary modes,
-respectively. Automatic reading also unwraps nested compression and
-Base64/uuencode envelopes before opening the inner archive. Whether a
-compressed stream holds an archive is decided from its first 4 MiB once
-decoded: evenly spread (compressed or encrypted) data is read as one file
-without a temporary copy, so a plain `.gz`, `.xz` or `.bz2` of such data
-lists, tests and extracts as one member whatever its size. Text is decoded
-whole like other structured data, because the text record formats that
-xxfclib reads as archives (FASTA, SAM, Wavefront OBJ and others) check every
-line. A layer that holds an archive but exceeds the layer limit, or the RAM
-that `t` may use, is read as one file too. Only a first line of the form
-`begin <octal mode> <name>` or `begin-base64 <octal mode> <name>` (with 1 to
-6 octal digits) makes a file an envelope, and several Base64 envelopes in one
-file are one member each, as uuencoded blocks are; a later line that starts
-with `begin-base64 ` but is no envelope header is listed as a member that
-fails, never skipped. A `begin-base64` header line may be up to 4096 bytes
-long, and a `====` line may end in spaces or tabs. A Base64 envelope whose
-`====` line is missing still decodes when only blank lines separate it from
-the next envelope, from NUL or 0x1A padding or from the end of the file, and
-the file then reads as incomplete (exit code 1), whichever envelope it is.
-It fails when other text does, also a line in the Base64 alphabet after its
-last, shorter line, and wherever that text is, inside the first 64 KiB or
-past them; only a first envelope whose name can be a member name must keep
-its `====` line, or the file is an envelope that cannot be decoded. A later
-uuencoded block whose data lines are followed by other text, its zero-length
-and `end` lines lost, is listed as a member that fails. Member
-names of up to 255 bytes are kept. A TAR hard link takes the data of the
-member that extracts to the path it names, and a XAR hard link that of the
-file whose id it names, following links to links; a link to a
-symbolic link, a folder or a special file, and a TAR, CPIO or mtree symbolic
-link itself, whatever its target, extracts as an empty placeholder. Test
-does not follow links, but fails a hard link that names no member, as
-extraction does. A crc (`070702`) CPIO reads like newc; Test and extraction
-check each member's checksum. An ISO 9660 name without an extension
-(`README.;1`) is `README`. A ZIP after other data (a script or a
-self-extractor stub) opens from its end records, and one whose central
-directory stops before the count its end record gives reads as incomplete in
-`l` and `x` as well as `t`. A layer or envelope payload of up to 4 MiB is
-decoded in memory; when a larger one that holds an archive finds no space for
-its temporary copy, that is said, and the stream is read as one file. zstd
-and LZ4 streams are decoded in memory, up to 1 GiB; a larger one is reported
-as too large to open, not as damaged.
 
 ```text
 xfu l archive.tar
@@ -65,33 +18,107 @@ xfu x image.iso -ooutput
 xfu x input.bin --reader native:raw -ooutput
 ```
 
+Listing, testing, and extraction use the same reader selection.
+
+| Reader | Behavior |
+| --- | --- |
+| Automatic, or `--reader native` | Detects the input and opens the corresponding in-process reader. |
+| `--reader native:<format>` | Selects a reader such as `native:tar` or `native:zip` and validates the input against that format. |
+| `--reader native:raw` | Opens an ordinary file as one member. Recognized compressed streams use the native decoder. |
+| `--reader native:empty` | Opens a zero-byte archive with no members. |
+
+The legacy CPIO options `--options=cpio:hdrcharset=CP437` and
+`--options=cpio:pwb=1` enable CP437 filenames and PWB binary modes,
+respectively.
+
+### Compressed and encoded layers
+
+Automatic reading unwraps nested compression, Base64, and uuencode. For a
+compressed stream, the reader inspects the first 4 MiB of decoded data for an
+inner archive. Evenly distributed data, such as compressed or encrypted
+bytes, is streamed as one member without a temporary copy. Text is decoded
+in full so structured readers such as FASTA, SAM, and Wavefront OBJ can
+validate every line.
+
+| Limit | Behavior |
+| --- | --- |
+| 4 MiB decoded | Layers and envelope payloads up to this size are decoded in memory. Larger inner archives can use a temporary copy during listing and extraction. |
+| 8 layers, 4 GiB decoded per layer | Bounds for nested decoding. |
+| 1 GiB decoded for Zstandard and LZ4 streams | The stream reader reports larger inputs as too large to open. |
+
+A layer that exceeds the inner-archive limit or the memory available to
+`xfu t` can still open as one member. Listing and extraction also fall
+back to a single member with a diagnostic when temporary storage is
+unavailable.
+
+### Base64 and uuencode envelopes
+
+- Recognition requires a first line of the form `begin <octal mode> <name>`
+  or `begin-base64 <octal mode> <name>`, with one to six octal digits.
+  Each envelope or block becomes one member. Member names are kept up to
+  255 bytes.
+- A Base64 header can be up to 4,096 bytes long. The closing `====` line
+  permits trailing spaces or tabs. A later malformed `begin-base64`
+  header appears as a failed member.
+- An envelope missing `====` can still decode as incomplete (exit code
+  `1`) when only blank lines separate the payload from the next envelope,
+  NUL or `0x1A` padding, or end of file. Other intervening text causes
+  failure, even beyond the first 64 KiB. This includes a line using the
+  Base64 alphabet after the final short data line. A first envelope whose
+  name can be used directly as a member name requires `====`.
+- A later uuencoded block whose zero-length and `end` lines are missing
+  appears as a failed member if other text follows its data.
+
+### Links, checksums, and incomplete archives
+
+| Input | Behavior |
+| --- | --- |
+| TAR and XAR hard links | Extraction copies the target file's data, following chains of hard links. TAR resolves a member path and XAR resolves a member ID. A target that is a symbolic link, folder, or special file produces an empty placeholder. A missing target fails both testing and extraction. |
+| TAR, CPIO, and mtree symbolic links | Extraction produces an empty placeholder and testing leaves the target untouched. |
+| CPIO with CRC (`070702`) | Uses the newc layout. Testing and extraction check each member's checksum. |
+| ISO 9660 | A name such as `README.;1` appears as `README`. |
+| ZIP with a prefix | Opens from its end records. This covers script and self-extractor prefixes. Listing, testing, and extraction report an incomplete archive when the central directory has fewer entries than the end record declares. |
+
+## Executable payloads
+
+See [installers and SFX](INSTALLERS_AND_SFX.md) for PyInstaller and other
+executable wrappers.
+
 ### py2exe launchers
 
-`xfu l app.exe` identifies py2exe launchers by their `PYTHONSCRIPT` PE
-resource. Extract with `xfu x app.exe -ooutput`. The
-`0000-entry-scripts.pyc.marshal` member contains the original marshalled
-code objects, including the application entry script and py2exe startup
-code. The reader copies the bytecode without running it or reconstructing
-Python source.
+```text
+xfu l app.exe
+xfu x app.exe -ooutput
+xfu x output/0001-payload.zip --reader native:zip -omodules
+```
 
-For launchers with an appended library, extraction also produces
-`0001-payload.zip`. You can open it with
-`xfu x output/0001-payload.zip --reader native:zip -omodules`.
-If py2exe shipped a separate `library.zip`, open that file independently.
-The launcher reader does not follow paths stored in the resource.
+The reader identifies launchers through their `PYTHONSCRIPT` PE resource
+and exports `0000-entry-scripts.pyc.marshal`. This member contains the original
+marshalled code objects, including the application entry script and py2exe
+startup code. Extraction copies the bytecode as-is.
+
+The last command applies when the launcher has an appended library and
+extraction produces `0001-payload.zip`. For distributions with a separate
+`library.zip`, open that file directly. Paths stored in the PE resource
+are informational.
 
 ### Nuitka onefile
 
-The `nuitka_onefile` reader recognizes the Windows PE payload layout used by
-Nuitka 4.4 and older Zstandard-compressed `KAY` streams. Run `xfu l app.exe`
-to list the payload or
-`xfu x app.exe -ooutput` to recover the native program, DLLs, and bundled
-data. The reader supports stored and Zstandard-compressed bodies and embedded
-or appended payloads. Zstandard payloads have a 256 MiB decoded size limit.
+```text
+xfu l app.exe
+xfu t app.exe
+xfu x app.exe -ooutput
+```
 
-The recovered program is native code. Use this reader for onefile launchers
-with an embedded payload. A standalone directory already carries its files
-alongside the executable.
+The `nuitka_onefile` reader recovers the native program, DLLs, and bundled
+data from a Windows onefile launcher. It supports the Nuitka 4.4
+table-of-contents layout and older Zstandard-compressed `KAY` streams,
+including payloads stored inside the PE or appended after it. Zstandard
+payloads have a 256 MiB decoded size limit.
+
+A Nuitka standalone distribution already exposes its files in the
+distribution directory. Executable payload extraction reads the input
+without launching it.
 
 ## Writing
 
@@ -107,164 +134,186 @@ xfu a archive.zip alpha.txt --compression=deflate
 xfu a data.gz alpha.txt --format=raw --filter=gzip
 ```
 
-The writer validates inputs, options, and selectors before replacing the
-destination. Ordinary file output uses staging. The in-place and stream
-exceptions are described below.
+### Selecting a writer
+
 Compression methods and levels depend on the chosen format or filter;
 unsupported combinations return an error. Use `xfu --capabilities` to see
 which named formats and filters are compiled into the current build.
-These writers handle their inputs alike, whether `xfu a` chooses one by suffix
-(the xxfclib writers for `.tar`, `.tar.gz` / `.tgz`, `.tar.bz2` / `.tbz2`,
-`.tar.xz` / `.txz`, `.tar.zst`, `.tar.lz4`, `.zip`, `.cpio`, `.7z`, `.gz`,
-`.bz2`, `.xz` and `.wim`, and the native writers for suffixes such as `.pax`,
-`.iso`, `.xar` or `.mtree`) or by `--format`, `--filter` or `--options`. The
-PEA, FreeArc (`.arc`, `.wrc`) and split (`.001`) writers are separate: they
-take regular files only and refuse folders and links (see their own documents),
-and they handle an existing destination more simply: the new archive gets the default
-permissions, a destination that is a symbolic link is replaced by the archive,
-and a destination below a linked folder is refused. For the other writers
-(not those separate ones), the destination is checked before anything else:
-a folder, a name longer than its folder takes
-and an existing archive this account may not write (a write-protected one, as
-`cp`, GNU tar and zip refuse it; root may write it) are refused at once
-(`<archive>: cannot create the archive: <reason>`). The
-inputs are walked and checked before anything is written, and the archive is
-written to a staging file in the destination's folder (`.xfu-<8 hex
-digits>-<n>.tmp`), which replaces it only when the archive is complete: a
-refused input, a failure or a Cancel leaves an existing destination as it was.
-The staging file is written through the descriptor of its exclusive create
-and is published only if it is still that file, so a link put in its place is
-never written through. Where there was no archive, it is published without
-replacing anything (a hard link, then the staging name is removed; on Windows
-a move that replaces nothing): a file that appeared at the archive's name
-meanwhile is left as it is and the run fails (`... another file was created
-at its name meanwhile, and is left as it is`). On a file system without hard
-links the staging file is renamed once nothing is at the name, which leaves a
-short window. A staging file that is no longer the file written when it is
-checked, just before publication, is not published, and the run fails (`...
-its staging file was replaced`). What is at the archive's name afterwards is
-left alone: another writer that saved its own file there meanwhile (a second
-run, a program that saves with rename) keeps it, as with a plain rename. Every write to the archive is checked, so a full disk or a file size limit
-fails the run (`... the archive could not be written: No space left on
-device`) and never publishes a cut archive. When the destination's folder takes
-no new file but the archive there may be written, the archive is built in a
-temporary file and then written over the existing one in place, which keeps
-its permissions, owner and hard links; a failure during that last copy leaves
-it incomplete, and the run says so. A destination that is a device or a FIFO
-(or a link to one) is written as it is, as `cat >` would write it: a device
-that can seek (such as `/dev/null`) directly, and a FIFO or another stream
-that cannot seek with the complete archive at the end, since a writer may go
-back to finish a header. When that destination is standard output itself
-(`/dev/stdout`, or another name for the same file), the member lines and the
-summary go to standard error, so the stream holds the archive alone.
-A run that is killed or interrupted can leave its staging file behind; a
-walked folder leaves out such files, and the staging files of an interrupted
-extraction (the native reader's, and xxfclib's `.xxfclib.tmp.<n>` of ZIP,
-RAR, ISO 9660 and uImage or `.xxfclib.tmp.<32 hex digits>` of 7z), so they
-never become members (a staging file named as an input is stored).
-The new archive takes the permissions of the archive it replaces (on POSIX
-systems, with its owner and group where the account may set them). A
-destination that is a symbolic link is followed: the file it names is
-replaced, and the link stays a link. As when the kernel follows a link, a
-link in a sticky folder that everyone may write (such as `/tmp`) is followed
-only when it belongs to the user or to the folder's owner; another user's
-link there is refused. On Windows such a destination is
-refused; name the archive itself. Other hard links to a replaced archive keep
-the previous archive (the stage is renamed over one name only). Missing folders
-of the destination are created; folders that exist are used as they are,
-through links too. The TAR, ZIP, 7-Zip, CPIO, WIM, ISO9660, XAR
-and mtree writers store a folder given to them with everything it holds, each
-folder followed by its members in name order, empty folders included. The ar,
-shar and WARC formats have no folder members and refuse a folder; name its
-files instead. A `.gz`, `.bz2` or `.xz` stream holds one regular file and
-refuses a folder. A symbolic link named as an input is followed: the file or
-folder it names is stored under the link's name. A link found in a walked
-folder, and devices and other special files, are refused. Each file and folder
-is opened as the walk found it (on POSIX systems by device and inode, and
-without following a link found in a folder), so one that was replaced since,
-by a link or by another file, is refused (`source changed or cannot be read`)
-rather than read in its place. On Windows, links
-are symbolic links and junctions; other reparse points (deduplicated or cloud
-files, for example) are ordinary files and folders. An input named twice, or also found in a named
-folder, is stored once; two different inputs with one member name are refused.
-ar stores a member's file name only: `a/x` and `b/x` are both stored as `x`, as
-GNU ar does for static libraries (`ar x` then keeps the last one; `xfu x`
-keeps both). Each stored member is listed, then
-`<archive>: N file(s) as <format>`, or `N file(s) and M folder(s)` when folders
-were stored. A refusal is reported in one line, with its reason: a missing or
-unreadable input (`<input>: cannot read the input: No such file or
-directory`, or `Permission denied`), a folder for a one-file stream (`<input>: an xz stream holds one
-file, not a folder; use .tar.xz`), a name or a field a header cannot hold. The
-writers store each member's permissions and modification time: the TAR, CPIO,
-ar and mtree writers as POSIX modes and times with the owner and group, ZIP
-as made on Unix (on POSIX
-systems) with the mode and the DOS date, 7-Zip as Windows attributes (with the
-Unix mode on POSIX systems) and a FILETIME, and XAR with the mode, owner,
-group and time (and the creation time and SHA-1 checksum of its table of
-contents, which xar(1) requires); ISO9660 stores the time only, and WIM
-neither. PAX headers (`--format=pax`, and `--format=tar` where it needs one)
-store any time, before 1970 too. A format that cannot hold a member's time
-stores the nearest one it can and says so in one line, for example `old.txt:
-its modification time (1960-06-01) is earlier than tar can store; stored as
-1970-01-01`: ustar headers (the `.tar` suffixes, `ustar`, `gnutar`, `v7tar`)
-hold 1970 to 2242, CPIO 1970 to 2106 (`cpio_odc` to 2242), ZIP 1980 to 2107,
-ISO9660 1900 to 2155 and XAR the years 1 to 9999; 7-Zip stores no time
-before 1601. An owner or group id of more than seven octal digits is kept in
-a PAX header (`--format=pax`, and `--format=tar`), refused by `ustar`,
-`gnutar` and `v7tar`, and stored as 65534 (nobody) by the xxfclib TAR writers,
-which say so in one line; none of them stores it as 0. The warnings are
-printed once the archive is written. Names that
-xxfclib's TAR and CPIO writers cannot store (with `:`, `<`, `>`, `"`, `|`, `?`,
-`*` or a control character, a component ending in `.` or a space, or a
-Windows device name such as `CON`, `NUL` or `COM1`, with or without an
-extension) and that its 7-Zip and WIM writers cannot store (with `:`, an
-empty or `..` component, or a trailing `\`) are refused before the archive is
-written (missing folders of the destination may already exist by then), as
-are files of 8 GiB or more for the
-`.tar` suffixes and 4 GiB or more for `.cpio` and `--format=newc`. These
-writers, and the ZIP writer, also take `\` for a folder separator: on Windows
-it is one, and elsewhere, where it is part of a file name (`back\slash.txt`),
-such a name is refused (`back\slash.txt: the name contains '\', which tar
-cannot store; --format=pax stores it`). The native writers keep it, except
-those of XAR, WARC and mtree, whose names xfu then could not read back, and of
-ISO9660, whose Joliet names cannot hold it: they refuse such a name too
-(`back\slash.txt: the name contains '\', which an xar archive cannot store`). ZIP,
-7-Zip, WIM, XAR, WARC and mtree, and the xxfclib TAR writers behind the `.tar`
-suffixes, store UTF-8 member names only and refuse other names; the native TAR
-formats (`--format=pax`, `ustar`, `gnutar`, ...), CPIO, ar and ISO9660 keep a
-name's bytes, which PAX headers mark `hdrcharset=BINARY`. A raw stream stores no
-name. The xxfclib TAR writers write ustar headers, which hold a name of at most
-100 bytes, or of at most 256 split at a `/` into 155 and 100 (as does
-`--format=ustar`); `--format=pax` stores longer names. The
-ISO9660 writer limits a file to 4 GiB and a path component to 175 bytes. XAR stores member payloads without per-member compression, and member
-paths of at most 252 components and 4095 bytes, as the xxfclib XAR reader reads
-them. The native TAR formats store files of less than 8 GiB. mtree writes
-bytes outside printable ASCII, spaces and `#`, `=` and `\` as `\ooo`, as
-mtree(5) requires. A shell archive (`shar`) recreates each file byte for byte
-when `sh` runs it (every name in it is single-quoted, so spaces, `(`, `[`, `#`
-and other shell characters in a name are taken as they are): missing folders
-with `mkdir -p`, text (UTF-8 without NUL
-bytes that ends in a newline, or an empty file) through `sed`, and any other
-file through `uudecode -o`, which must then be installed; `shar_dump`
-uuencodes every file. Its names are printable ASCII of at most 255 bytes
-without quotes, `\` or any of ``<>|$`;&*?``: xfu reads a shell archive
-without running it, and leaves out a file whose name has those characters
-(it takes them for a misparse), so such a name is refused with its reason.
-The zstd, LZ4 and lzop writers (`.zst`, `.lz4`, `.lzo`, `.tar.zst`,
-`.tar.lz4`, `--filter`, and `--compression=zstd` in ZIP and 7-Zip) store
-their data in uncompressed blocks: the streams are valid for every reader but
-do not compress. compress (`.Z`, `.tar.Z`) writes what compress(1)
-writes, byte for byte as ncompress does: LZW codes of 9 to 16 bits in block
-mode, with a CLEAR when the compression ratio drops once the table is full,
-which gzip, compress, libarchive (bsdtar) and 7-Zip read. As with compress,
-data that does not compress (random bytes) comes out about 20% larger.
-`--compression-level` changes none of these. Reading back what `xfu a` wrote gives the same files, except that
-a WIM also lists its XML table as `wim.xml`, a TAR in lzop also lists the TAR
-itself as `__raw_lzop__/payload.tar`, and a raw stream without a filter is
-the input's bytes, read with `--reader native:raw`. Nested decoded layers are limited
-to eight, with a 4 GiB decoded size limit per layer.
+The same input rules apply whether you select a general-purpose writer by
+suffix or with `--format`, `--filter`, or `--options`. For example, `.tgz`,
+`.tbz2`, and `.txz` select compressed TAR. `.zip`, `.cpio`, `.7z`,
+`.wim`, `.pax`, `.iso`, `.xar`, and `.mtree` select their corresponding
+writers.
 
-The compatibility and fixed feature-contract checks are in
-`tests/test_archive_compat.py` and `tests/test_archive_feature_contract.py`.
-They exercise format variants, stream filters, corruption, path safety, and
-preservation of existing output files.
+PEA, [FreeArc](FREEARC_WRITER.md), and [numbered split volumes](SPLIT_FORMAT.md)
+use separate writers. These take regular files only. They give new archives
+default permissions, replace a destination symlink with the archive, and
+refuse a destination below a linked folder. Split creation also refuses an
+existing volume series. See [specialized formats](SPECIALIZED_FORMATS.md)
+for those writers' limits.
+
+### Output staging and replacement
+
+General-purpose writers first check the output path. A directory, an
+overlong filename, or an existing archive the account cannot write is refused
+with `<archive>: cannot create the archive: <reason>`.
+
+1. The writer validates the input tree and opens a sibling staging file
+   exclusively. The staging name follows `.xfu-<8 hex digits>-<n>.tmp`.
+2. It checks every write. A refused input, write failure, or cancellation
+   leaves an existing archive in place.
+3. It verifies the staging file's identity before publishing the result.
+   If another process replaces the staging file, publication fails.
+
+When the destination was absent, the writer publishes without replacing a
+file that appeared meanwhile. It uses a hard link followed by staging cleanup
+on supported POSIX filesystems, or a move without replacement on Windows.
+The POSIX rename fallback checks the destination before renaming and leaves
+a short race window on filesystems without hard links.
+
+| Destination | Behavior |
+| --- | --- |
+| Writable archive in a directory that disallows new files | Builds the archive in a temporary file and then copies it over the existing file in place, preserving its permissions, owner, and hard links. A failed final copy can leave an incomplete archive and reports the failure. |
+| Seekable device such as `/dev/null` | Writes directly. |
+| FIFO or other non-seekable stream | Finishes the archive before writing it to the stream. |
+| Standard output, including `/dev/stdout` aliases | Sends archive bytes to stdout and member lines and the summary to stderr. |
+
+### Interrupted operations
+
+A killed or interrupted process can leave a staging file behind.
+Directory traversal skips staging artifacts from creation and extraction,
+including xxfclib's `.xxfclib.tmp.<n>` files for ZIP, RAR, ISO 9660, and uImage
+and its `.xxfclib.tmp.<32 hex digits>` files for 7z. Explicitly naming a
+staging file as an input stores it.
+
+### Permissions and destination links
+
+Replacing an archive preserves its permissions. On POSIX systems, it also
+preserves owner and group when the account can set them. Other hard links to
+the original archive continue to refer to the old contents.
+
+On POSIX systems, an output symlink selects the target archive and survives
+its replacement. In a world-writable sticky directory such as `/tmp`, the
+symlink must belong to the current user or to the directory's owner. On
+Windows, name the target archive directly. Missing destination directories
+are created, and existing directories can be reached through links.
+
+### Input files, folders, and links
+
+| Input | Behavior |
+| --- | --- |
+| Directory for TAR, ZIP, 7-Zip, CPIO, WIM, ISO 9660, XAR, or mtree | Recurses in name order and includes empty directories. |
+| Directory for ar, shar, or WARC | The writer requires individual files. |
+| Directory for a single-file stream such as GZIP, BZIP2, or XZ | The writer requires exactly one regular file. Use a compressed TAR for a directory. |
+| Symbolic link named on the command line | Stores its file or directory target under the link's name. |
+| Symbolic link discovered during recursion, a device, or another special file | The writer refuses the input. |
+
+The writer checks that files and directories still match what it found during
+traversal. POSIX builds check device and inode and avoid following a link
+discovered during traversal. A replaced input can produce
+`source changed or cannot be read`. Windows treats symbolic links and
+junctions as links. Other reparse points, such as cloud placeholders and
+deduplicated files, are handled as ordinary files or directories.
+
+An input discovered more than once is stored once. Different inputs with
+the same member name are refused. The ar writer stores basenames, so
+`a/x` and `b/x` both appear as `x`. XFileUnpacker extraction keeps both.
+
+Successful creation lists each member, then reports the file count, the
+folder count when applicable, and the format. A refused input reports the
+path and reason, such as a missing file, insufficient permissions, or a
+value the selected format cannot store.
+
+### Member metadata
+
+| Writer | Metadata |
+| --- | --- |
+| TAR, CPIO, ar, mtree | POSIX modes, times, owner, and group |
+| ZIP | DOS date and time, with Unix mode on POSIX |
+| 7-Zip | Windows attributes and FILETIME, with Unix mode on POSIX |
+| XAR | Mode, owner, group, and member time. The table of contents carries creation time and SHA-1. |
+| ISO 9660 | Time only |
+| WIM | No permissions or timestamp metadata |
+
+PAX headers preserve timestamps before 1970. Writers with a limited date
+range store the nearest representable time and report the adjustment after
+creation.
+
+| Writer or header | Supported years |
+| --- | --- |
+| ustar headers, including suffix-selected TAR, `ustar`, `gnutar`, and `v7tar` | 1970–2242 |
+| CPIO | 1970–2106, or through 2242 for `cpio_odc` |
+| ZIP | 1980–2107 |
+| ISO 9660 | 1900–2155 |
+| XAR | 1–9999 |
+| 7-Zip | 1601 and later |
+
+For owner or group IDs longer than seven octal digits, `--format=pax` and
+`--format=tar` preserve the value in a PAX header. The `ustar`, `gnutar`,
+and `v7tar` selectors refuse it. The xxfclib TAR writers warn and store
+65534 (nobody).
+
+### Name and size limits
+
+| Writer | Limits |
+| --- | --- |
+| xxfclib TAR and CPIO | Reject Windows device names, control characters, components ending in a dot or space, and reserved punctuation such as `:`, `<`, `>`, `"`, `\|`, `?`, and `*`. TAR files must be smaller than 8 GiB. CPIO and `--format=newc` files must be smaller than 4 GiB. |
+| 7-Zip and WIM | Reject a colon, an empty or `..` component, and a trailing backslash. |
+| ustar headers | Up to 100 bytes, or up to 256 bytes split at a slash into a 155-byte prefix and a 100-byte leaf field. Use `--format=pax` for longer names. |
+| Native TAR | Individual files must be smaller than 8 GiB. |
+| ISO 9660 | Up to 4 GiB per file and 175 bytes per path component. |
+| XAR | Up to 252 path components and 4,095 bytes per path. Payloads are stored without per-member compression. |
+| mtree | Escapes spaces, non-printable ASCII, `#`, `=`, and backslashes using octal sequences. |
+
+ZIP, 7-Zip, WIM, XAR, WARC, mtree, and the xxfclib TAR writers selected by
+suffix require UTF-8 member names. Native TAR selectors, CPIO, ar, and ISO 9660
+can preserve the original name bytes. PAX marks such names with
+`hdrcharset=BINARY`. Raw streams store only the file data.
+
+On systems that allow backslashes in filenames, the xxfclib TAR, CPIO,
+7-Zip, and WIM writers and the ZIP writer reject those names because they
+treat backslashes as separators. XAR, WARC, mtree, and ISO 9660 also reject
+them. Use `--format=pax` when the member name must keep a literal backslash.
+
+### Shell archives
+
+A shell archive uses `mkdir -p` for directories and single-quotes each name.
+It writes empty files and UTF-8 text with a trailing newline and no NUL
+bytes through `sed`. Other inputs use `uudecode -o`, which must be installed
+to run the archive through `sh`. The `shar_dump` selector uuencodes every
+file. XFileUnpacker extracts shell archives by parsing their data.
+
+Names must use printable ASCII and fit within 255 bytes. The reader and
+writer reserve quotes, backslashes, and the shell metacharacters
+``<>|$`;&*?``.
+
+### Stream filters and round trips
+
+Zstandard, LZ4, and lzop writers emit valid streams with uncompressed
+blocks. The same applies to `--compression=zstd` in ZIP and 7-Zip.
+Compression levels have no effect on these writers.
+
+The Unix compress writer (`.Z` and `.tar.Z`) uses ncompress-compatible
+9- to 16-bit LZW codes in block mode. It clears the table when the
+compression ratio drops after the table fills. Incompressible data can
+grow by about 20%. Compression levels have no effect.
+
+Round trips recover the original member data. A WIM also exposes its XML
+table as `wim.xml`. A TAR wrapped in lzop also exposes the TAR as
+`__raw_lzop__/payload.tar`. Use `--reader native:raw` to read the
+original bytes of an unfiltered raw stream.
+
+## Verification
+
+Run the archive compatibility and capability checks against a built executable.
+
+```text
+python tests/test_archive_compat.py path/to/xfu
+python tests/test_archive_feature_contract.py path/to/xfu
+python tests/test_py2exe_compat.py path/to/xfu
+python tests/test_nuitka_onefile_compat.py path/to/xfu
+```
+
+The archive tests exercise format variants, stream filters, corruption, path
+handling, and preservation of existing output. The launcher tests cover
+payload listing, testing, and extraction.

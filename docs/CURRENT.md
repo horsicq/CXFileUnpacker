@@ -1,35 +1,48 @@
 # Supported formats
 
-Run `xfu --formats --color=never` for the live list of detection and inspection
-formats. The local Windows build of XFileUnpacker 0.1.7 reported **1,755 file
-types** on 2026-11-27, including variants and the Binary fallback. The number
-tracks the xxfclib sources selected at build time.
+## Check your build
 
-The grouped tables below preserve the documented catalog snapshot from
-2026-10-04. Use the live list to resolve format IDs and names in newer builds.
-Listing and extraction depend on the supported variant, and media readers may
-export encoded components. ZIP detection also covers OOXML, OpenDocument,
-EPUB and CBZ containers.
+```text
+xfu --formats --color=never
+xfu --capabilities
+xfu --raw-profiles
+```
 
-Native 7z and numbered split volumes are supported without an external
-7-Zip engine. The build can also write PEA, FreeArc and numbered split volumes
-through the in-process writers. See `xfu --capabilities` for compiled read and
-creation support.
-The [archive capability matrix](ARCHIVE_FORMATS.md) covers native archive
-creation, supported variants and independent stream filters.
-The [PeaZip comparison](PEAZIP_FORMATS.md) covers xxfclib-backed readers,
-retained PEA/FreeArc/split creation, suffix aliases and the remaining format gaps.
-Extensions are conventional or documented filename suffixes; **—** means no suffix is established here.
+`--formats` lists recognized file types, including inspection-only formats.
+The local Windows build of XFileUnpacker 0.1.7 reported **1,757 file types**
+on 2026-11-27, including variants and the Binary fallback. The count depends
+on the xxfclib sources selected at build time.
 
-The [HxC additions](HXC_FORMATS.md) add 23 structured disk/track readers,
-102 explicit raw geometry profiles and a generic XML layout reader. The
-[coverage matrix](HXC_COVERAGE.md) maps every row in the referenced HxC page and
-states whether a reader exposes files, sectors, encoded tracks or flux.
+`--capabilities` reports compiled archive read and create operations. Use
+[archive formats](ARCHIVE_FORMATS.md) for reader and filter behavior, and
+[installers and SFX](INSTALLERS_AND_SFX.md) for Nuitka, PyInstaller, py2exe,
+and other executable bundles. ZIP detection also
+covers archive-based formats such as OOXML, OpenDocument, EPUB, and CBZ.
+Native 7z and [numbered split volumes](SPLIT_FORMAT.md) use in-process
+readers. For comparison with another frontend, see the
+[PeaZip audit](PEAZIP_FORMATS.md).
 
-Archive testing uses memory without extraction paths or temporary disk files.
-Seekable decoder workspaces have an aggregate 256 MiB RAM ceiling and never
-fall back to disk. `xfu t archive` shows aggregate percentages;
-`xfu t archive --verbose` (or `-v`) shows each member's `OK`/`FAILED` result.
+`--raw-profiles` lists the named disk geometries described in the
+[HxC guide](HXC_FORMATS.md). The [HxC coverage audit](HXC_COVERAGE.md) records
+which formats expose files, sectors, encoded tracks, or flux.
+
+Test an archive with `xfu t archive`. Add `--verbose` or `-v` for per-member
+results. Testing uses memory without writing extraction output. Seekable
+decoder workspaces have an aggregate 256 MiB RAM ceiling and stay in memory.
+
+## Browse the catalog
+
+The tables are based on the catalog snapshot from 2026-10-04, with later
+reader additions noted in the relevant sections. Use the live list to resolve IDs and names in newer builds. Extensions are
+conventional suffixes. **—** marks entries without an established suffix.
+
+| Group | Sections |
+| --- | --- |
+| Archive and package formats | [Archives](#archives-170) · [Compressed streams and encodings](#compressed-streams-and-encodings-88) · [Packages, installers and self-extractors](#packages-installers-and-self-extractors-185) · [Game archives and ROMs](#game-archives-and-roms-122) |
+| Disk, hardware, and executable formats | [Disk, disc and tape images](#disk-disc-and-tape-images-162) · [Filesystems and partitions](#filesystems-and-partitions-47) · [Firmware and hardware](#firmware-and-hardware-49) · [Executables and bytecode](#executables-and-bytecode-41) |
+| Media and document formats | [Images and graphics](#images-and-graphics-173) · [Audio and music](#audio-and-music-132) · [Video and multimedia](#video-and-multimedia-20) · [Documents and compound files](#documents-and-compound-files-21) |
+| Data and protocols | [Databases and storage](#databases-and-storage-24) · [Structured data and serialization](#structured-data-and-serialization-38) · [Network captures and protocols](#network-captures-and-protocols-55) · [Science and engineering](#science-and-engineering-145) · [Other](#other-1) |
+| Additional coverage | [Previously documented HxC readers](#previously-documented-hxc-readers-25) · [Open-source coverage additions](#open-source-coverage-additions-116) |
 
 ## Archives (170)
 
@@ -299,7 +312,11 @@ fall back to disk. `xfu t archive` shows aggregate percentages;
 | `ZLIB` | `.zlib` | Standalone RFC 1950 zlib stream. |
 | `ZSTD` | `.zst` | Decode every standard frame in the stream to a caller-provided device. |
 
-## Packages, installers and self-extractors (183)
+## Packages, installers and self-extractors (185)
+
+See [installers and SFX](INSTALLERS_AND_SFX.md) for extraction commands and
+coverage by family. The py2exe and Nuitka onefile entries were added after
+the original snapshot.
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -390,6 +407,7 @@ fall back to disk. `xfu t archive` shows aggregate percentages;
 | `NetWare2` | `.bin` | NetWare installation-disk container holding named packed file records. |
 | `NID` | `.nid` | An "NI" install-set volume (DISK001.NID, RAID001.DAT, Z.PAC). |
 | `NPM` | `.tgz` | npm package stored as a gzip-compressed TAR archive. |
+| `Nuitka onefile` | `.exe` | Windows onefile launcher containing a native program, DLLs, and data. Supports the Nuitka 4.4 layout and older Zstandard-compressed `KAY` streams. |
 | `Nullsoft PiMP` | `.exe` | Nullsoft PiMP (Plug-in Mini Packager, 1999-2000) installers. |
 | `O'Setup` | `.exe` | O'Setup MZ installers supporting stored or SZDD-compressed installation members. |
 | `Oberon` | `.z` | Oberon installation archive containing packed member files. |
@@ -399,7 +417,8 @@ fall back to disk. `xfu t archive` shows aggregate percentages;
 | `PCOMMOS2` | — | IBM PCOMM installation file with a bare LZ77 stream. |
 | `Phar` | `.phar` | PHP PHAR application archive with supported container variants. |
 | `pmarc sfx` | `.com` | PMarc self-extracting COM carriers exposing complete validated embedded archive components. |
-| `PyInstaller CArchive` | `.exe` | PyInstaller CArchive containing Python resources, scripts and embedded archives. |
+| `py2exe` | `.exe` | Windows launcher with a `PYTHONSCRIPT` resource. Extracts marshalled entry and startup code plus the appended ZIP when present. |
+| `PyInstaller CArchive` | `.exe` | Launcher with embedded script records, libraries, data, and archives. Open an extracted `PYZ.pyz` separately to extract its Python modules. |
 | `PYZ` | `.pyz` | PyInstaller archive containing compressed Python modules and marshalled index. |
 | `QIP1` | `.qip` | Quarterdeck QIP installation archive with DCL-compressed records. |
 | `QIP2` | `.qip` | Quarterdeck install archive, version 2 (.QIP / .QIF). |

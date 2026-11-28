@@ -1,10 +1,20 @@
 # HxC input coverage
 
-Audited [https://hxc2001.com/docs/gotek-floppy-emulator-hxc-firmware/pages/emulation-from-images.html](https://hxc2001.com/docs/gotek-floppy-emulator-hxc-firmware/pages/emulation-from-images.html) on 2026-10-03. Upstream commit `3c9ab41127991797f0a9563f529f602fdb177e36`.
+This audit maps the HxC input list as of 2026-10-03, using upstream commit
+`3c9ab41127991797f0a9563f529f602fdb177e36`.
+[Upstream HxC input list](https://hxc2001.com/docs/gotek-floppy-emulator-hxc-firmware/pages/emulation-from-images.html)
 
-Source/catalog integration and every compiled explicit raw profile are checked by hxc_coverage.py. Structured payload fixtures are separate tests. Mapping does not promise filesystem decoding for tracks/flux or support for every unrecognized variant.
+[Firmware formats](#firmware-formats) · [Software modules](#software-modules) · [XML presets](#xml-presets) · [Extraction guide](HXC_FORMATS.md)
 
-The210 rows comprise50 direct firmware rows,91 software-module rows and69 XML presets. Aliases, shared raw geometries, host filesystem generators and output generators are kept separate.
+The 210 entries comprise 50 firmware formats, 91 software modules, and
+69 XML presets. The last column describes what each reader returns,
+such as filesystem files, sectors, encoded tracks, or flux. Aliases,
+shared geometries, and host-image or output generators have their own rows.
+
+The audit used `hxc_coverage.py` to check catalog integration and compiled
+raw profiles. Separate structural fixtures test payload extraction.
+
+## Firmware formats
 
 | Row | Page name | Extension | Reader/profile | Payload level and limits |
 | --- | --- | --- | --- | --- |
@@ -29,7 +39,7 @@ The210 rows comprise50 direct firmware rows,91 software-module rows and69 XML pr
 | direct-19 | Apple II | *.po | prodos | filesystem_files: ProDOS-order raw sectors; .dsk itself is ambiguous. |
 | direct-20 | Camputer Lynx | *.LDF | camputers_lynx_ldf | filesystem_files: Lynx LDF named files; generic raw images require explicit profile. |
 | direct-21 | Commodore C64 | *.D81 | cbm_d81 | filesystem_files: CBM files from D81 sector image. |
-| direct-22 | Thomson machines (MO5, TO7â€¦) | *.FD | thomson_fd | sector_image: Stored side-sequential sectors normalized to thomson.img; no filesystem extraction. Explicit HxC80cylinder/1side ordering added while historical40cylinder/2side remains. |
+| direct-22 | Thomson machines (MO5, TO7â€¦) | *.FD | thomson_fd | sector_image: Stored side-sequential sectors normalized to thomson.img; no filesystem extraction. Explicit HxC 80-cylinder/1-side ordering added while historical 40-cylinder/2-side remains. |
 | direct-23 | TI99/4A | *.DSK | ti99_dsk | filesystem_files: V9T9 raw sector order and TI directory/files; suffix alias .dsk. |
 | direct-24 | TI99/4A | *.V9T9 | ti99_dsk | filesystem_files: V9T9 raw sector order and TI directory/files; suffix alias .dsk. |
 | direct-25 | Sam CoupÃ© | *.SAD | samcoupe_sad | sector_image: Geometry-declared stored sectors normalized to disk.img. |
@@ -58,6 +68,11 @@ The210 rows comprise50 direct firmware rows,91 software-module rows and69 XML pr
 | direct-48 | Yamaha QX3 | *.IMG | hxc_raw_floppy | explicit_raw_sectors: Ambiguous raw-sector family. Named profiles cover documented examples; other sizes/orders require explicit caller-declared extents/geometry. Extension is not magic. |
 | direct-49 | NEC PC98 | *.FDI | nec_pc_98_fdi | sector_image: NEC FDI geometry header and raw sector data. |
 | direct-50 | User defined file image. See the custom firmware build page | . | hxc_raw_floppy | explicit_raw_sectors: Ambiguous raw-sector family. Named profiles cover documented examples; other sizes/orders require explicit caller-declared extents/geometry. Extension is not magic. |
+
+## Software modules
+
+| Row | Page name | Extension | Reader/profile | Payload level and limits |
+| --- | --- | --- | --- | --- |
 | software-001 | KRYOFLUXSTREAM | *.raw | kryoflux_stream | flux_frames: Structured flux/control members; no sector or filesystem recovery. |
 | software-002 | AMIGA_DMS | *.dms | dms | sector_image: Decompresses an Amiga sector image; not every DMS mode is promised here. |
 | software-003 | AMIGA_ADZ | *.adz | gz | compressed_container: ADZ is gzip-compressed ADF; gzip decode then ADF parsing. |
@@ -118,7 +133,7 @@ The210 rows comprise50 direct firmware rows,91 software-module rows and69 XML pr
 | software-058 | ENSONIQ_EDE | *.ede | ensoniq_ede | sector_image: Stored sector blocks normalized to disk.img; no filesystem conversion. |
 | software-059 | FAT12FLOPPY | *.fat | generator operation | host_input_or_output_generator: Host files/directories copied into generated FAT floppy; generated FAT image is supported separately. |
 | software-060 | ENSONIQ_GKH | *.gkh | ensoniq_gkh | sector_image: Tag-declared raw sector image, bounded author/subject; no filesystem conversion. |
-| software-061 | THOMSON_FD | *.fd | thomson_fd | sector_image: Stored side-sequential sectors normalized to thomson.img; no filesystem extraction. Explicit HxC80cylinder/1side ordering added while historical40cylinder/2side remains. |
+| software-061 | THOMSON_FD | *.fd | thomson_fd | sector_image: Stored side-sequential sectors normalized to thomson.img; no filesystem extraction. Explicit HxC 80-cylinder/1-side ordering added while historical 40-cylinder/2-side remains. |
 | software-062 | CASIO_FZF | *.fzf | casio_fzf | sampler_components: Declared complete full/bank dumps with up to8 banks, validated voice parameters and complete PCM; strict canonical single-bank fallback. Split/continuation and unsupported wrappers remain rejected. |
 | software-063 | DRAGON3264_VDK | *.vdk | dragon_vdk | sector_image: VDK header plus raw sector payload; JVC may provide supported filesystem parsing. |
 | software-064 | OBERHEIM_DPX | *.dpx | hxc_raw_floppy, profile:OBERHEIM_DPX | explicit_raw_sectors: Fixed profiles use a common80cylinder shape; upstream derives cylinders from exact track-size divisor. Explicit geometry API covers other declared cylinder counts. |
@@ -149,72 +164,77 @@ The210 rows comprise50 direct firmware rows,91 software-module rows and69 XML pr
 | software-089 | HEATHKIT | *.h8d | hxc_raw_floppy, profile:HEATHKIT_40T_SS, profile:HEATHKIT_40T_DS | explicit_raw_sectors: Upstream loader confirms40tracks,10x256sectors/head; its j*i offset expression appears erroneous for dualside, so these profiles preserve canonical CHS source order rather than reproducing overlap.35track H8D is separate historical geometry, available through explicit API. |
 | software-090 | HXC_QD | *.qd | hxc_qd | track_frames: LSB cell bytes with switch-position index; no filesystem recovery. |
 | software-091 | HXCSTREAM | *.hxcstream | hxc_stream | flux_frames: Pauline packet CRC32 and exact LZ4/pulse-count decode; original authenticated padding retained. |
-| software-092 | ABB_320KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ABB_320KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-093 | ABB_328KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ABB_328KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-094 | ABB_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ABB_640KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-095 | ACORN_ADFS_160K | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ACORN_ADFS_160K | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-096 | ACORN_ADFM_320K | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ACORN_ADFM_320K | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-097 | ACORN_ADFL_640K | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ACORN_ADFL_640K | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-098 | AED 6200P Disk Layout | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AED_6200P | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-099 | AKAIS950_HD_1600KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AKAIS950_HD_1600KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-100 | AKAIS950_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AKAIS950_DD_800KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-101 | AKAIS3000_HD | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AKAIS3000_HD | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-102 | AMSTRADCPC_DD | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AMSTRADCPC_DD | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-103 | AUTOMATIX_RAIL_DD_400KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AUTOMATIX_RAIL_DD_400KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-104 | ATARIST_DD_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ATARIST_DD_720KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-105 | BUNG_MGD2 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:BUNG_MGD2 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-106 | CASIOFZ1_HD_1M25 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:CASIOFZ1_HD_1M25 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-107 | ROBOX_RC9400 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ROBOX_RC9400 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-108 | COMX35_SS_70KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:COMX35_SS_70KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-109 | COMX35_DS_140KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:COMX35_DS_140KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-110 | COMX35_SS_140KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:COMX35_SS_140KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-111 | DEC_RX55 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DEC_RX55 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-112 | Didaktik_Spectrum_DD_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:Didaktik_Spectrum_DD_720KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-113 | DOS_DD_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_DD_720KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-114 | DOS_HD_1M44 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_HD_1M44 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-115 | DOS_ED_2M88 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_ED_2M88 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-116 | DOS_EXDD_2M5 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_EXDD_2M5 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-117 | DOS_EXHD_4M5 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_EXHD_4M5 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-118 | DOS_EXHD_6M78 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_EXHD_6M78 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-119 | DYNACORD_ADD_ONE | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DYNACORD_ADD_ONE | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-120 | DYNACORD_HD | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DYNACORD_HD | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-121 | ENSONIQ_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ENSONIQ_DD_800KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-122 | ENSONIQ_HD_1600KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ENSONIQ_HD_1600KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-123 | ENSONIQ_MIRAGE_440KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ENSONIQ_MIRAGE_440KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-124 | EXCELLON_CNC6 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:EXCELLON_CNC6 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-125 | EMAX_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:EMAX_DD_800KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-126 | EMAX_II_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:EMAX_II_DD_800KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-127 | FLEX_SSDD_80T_358KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_SSDD_80T_358KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-128 | FLEX_DSDD_80T_716KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_80T_716KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-129 | FLEX_DSDD_80T_716KB_PADDED | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_80T_716KB_PADDED | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-130 | FLEX_DSDD_40T_356KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_40T_356KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-131 | FLEX_DSDD_40T_356KB_PADDED | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_40T_356KB_PADDED | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-132 | GENERALMUSIC_GEM_S3_1600KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:GENERALMUSIC_GEM_S3_1600KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-133 | GENERALMUSIC_GEM_WX_EXPANDER | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:GENERALMUSIC_GEM_WX_EXPANDER | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-134 | GRAVOGRAPH_ISIS_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:GRAVOGRAPH_ISIS_640KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-135 | KORGDSS1_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:KORGDSS1_DD_800KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-136 | KORGT3_HD_1M6 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:KORGT3_HD_1M6 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-137 | LIF_3_50_264KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_3_50_264KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-138 | LIF_3_50_616KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_3_50_616KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-139 | LIF_3_5O_1232KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_3_5O_1232KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-140 | LIF_5_25_264KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_5_25_264KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-141 | LINNFORAT9K_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LINNFORAT9K_720KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-142 | MEMOTECH_80T | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:MEMOTECH_80T | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-143 | MEMOTECH_40T | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:MEMOTECH_40T | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-144 | Microtan 65 TANDOS Floppy Disk | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:MICROTAN_65_TANDOS | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-145 | BALZERS_250KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:BALZERS_250KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-146 | OPUS_DISCOVERY | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:OPUS_DISCOVERY | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-147 | OS9_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:OS9_640KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-148 | OS9_1280KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:OS9_1280KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-149 | ORIC_JASMIN_357KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ORIC_JASMIN_357KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-150 | PUMA_ROBOT_DD_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:PUMA_ROBOT_DD_640KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-151 | QD_TRIUMPH_ADLER | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:QD_TRIUMPH_ADLER | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-152 | ROLAND_DD_W30_S330_W50_S50_S550 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ROLAND_DD_S330_W50_S50_S550 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-153 | SORD_M68_HD_998KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:SORD_M68_HD_998KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-154 | TATUNG_EINSTEIN_DD_200KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TATUNG_EINSTEIN_DD_200KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-155 | TATUNG_EINSTEIN_DD_400KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TATUNG_EINSTEIN_DD_400KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-156 | TIMEX_FDD3000_80T2S | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TIMEX_FDD3000_80T2S | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-157 | TIMEX_FDD3000_40T1S | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TIMEX_FDD3000_40T1S | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-158 | TRS80_JV1 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TRS80_JV1 | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-159 | UKNC MFM 800KB Disk Layout | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:UKNC_MFM_800KB | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
-| software-160 | Unitel Videotex Floppy Disk | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:UNITEL_VIDEOTEX_FLOPPY_DISK | layout_preset: Preset for the common XML schema, with an explicit raw geometry profile; no independent69 container claim. |
+
+## XML presets
+
+| Row | Page name | Extension | Reader/profile | Payload level and limits |
+| --- | --- | --- | --- | --- |
+| software-092 | ABB_320KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ABB_320KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-093 | ABB_328KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ABB_328KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-094 | ABB_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ABB_640KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-095 | ACORN_ADFS_160K | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ACORN_ADFS_160K | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-096 | ACORN_ADFM_320K | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ACORN_ADFM_320K | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-097 | ACORN_ADFL_640K | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ACORN_ADFL_640K | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-098 | AED 6200P Disk Layout | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AED_6200P | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-099 | AKAIS950_HD_1600KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AKAIS950_HD_1600KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-100 | AKAIS950_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AKAIS950_DD_800KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-101 | AKAIS3000_HD | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AKAIS3000_HD | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-102 | AMSTRADCPC_DD | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AMSTRADCPC_DD | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-103 | AUTOMATIX_RAIL_DD_400KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:AUTOMATIX_RAIL_DD_400KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-104 | ATARIST_DD_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ATARIST_DD_720KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-105 | BUNG_MGD2 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:BUNG_MGD2 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-106 | CASIOFZ1_HD_1M25 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:CASIOFZ1_HD_1M25 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-107 | ROBOX_RC9400 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ROBOX_RC9400 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-108 | COMX35_SS_70KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:COMX35_SS_70KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-109 | COMX35_DS_140KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:COMX35_DS_140KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-110 | COMX35_SS_140KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:COMX35_SS_140KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-111 | DEC_RX55 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DEC_RX55 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-112 | Didaktik_Spectrum_DD_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:Didaktik_Spectrum_DD_720KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-113 | DOS_DD_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_DD_720KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-114 | DOS_HD_1M44 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_HD_1M44 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-115 | DOS_ED_2M88 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_ED_2M88 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-116 | DOS_EXDD_2M5 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_EXDD_2M5 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-117 | DOS_EXHD_4M5 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_EXHD_4M5 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-118 | DOS_EXHD_6M78 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DOS_EXHD_6M78 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-119 | DYNACORD_ADD_ONE | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DYNACORD_ADD_ONE | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-120 | DYNACORD_HD | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:DYNACORD_HD | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-121 | ENSONIQ_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ENSONIQ_DD_800KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-122 | ENSONIQ_HD_1600KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ENSONIQ_HD_1600KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-123 | ENSONIQ_MIRAGE_440KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ENSONIQ_MIRAGE_440KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-124 | EXCELLON_CNC6 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:EXCELLON_CNC6 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-125 | EMAX_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:EMAX_DD_800KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-126 | EMAX_II_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:EMAX_II_DD_800KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-127 | FLEX_SSDD_80T_358KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_SSDD_80T_358KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-128 | FLEX_DSDD_80T_716KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_80T_716KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-129 | FLEX_DSDD_80T_716KB_PADDED | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_80T_716KB_PADDED | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-130 | FLEX_DSDD_40T_356KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_40T_356KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-131 | FLEX_DSDD_40T_356KB_PADDED | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:FLEX_DSDD_40T_356KB_PADDED | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-132 | GENERALMUSIC_GEM_S3_1600KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:GENERALMUSIC_GEM_S3_1600KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-133 | GENERALMUSIC_GEM_WX_EXPANDER | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:GENERALMUSIC_GEM_WX_EXPANDER | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-134 | GRAVOGRAPH_ISIS_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:GRAVOGRAPH_ISIS_640KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-135 | KORGDSS1_DD_800KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:KORGDSS1_DD_800KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-136 | KORGT3_HD_1M6 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:KORGT3_HD_1M6 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-137 | LIF_3_50_264KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_3_50_264KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-138 | LIF_3_50_616KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_3_50_616KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-139 | LIF_3_5O_1232KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_3_5O_1232KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-140 | LIF_5_25_264KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LIF_5_25_264KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-141 | LINNFORAT9K_720KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:LINNFORAT9K_720KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-142 | MEMOTECH_80T | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:MEMOTECH_80T | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-143 | MEMOTECH_40T | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:MEMOTECH_40T | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-144 | Microtan 65 TANDOS Floppy Disk | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:MICROTAN_65_TANDOS | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-145 | BALZERS_250KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:BALZERS_250KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-146 | OPUS_DISCOVERY | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:OPUS_DISCOVERY | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-147 | OS9_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:OS9_640KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-148 | OS9_1280KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:OS9_1280KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-149 | ORIC_JASMIN_357KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ORIC_JASMIN_357KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-150 | PUMA_ROBOT_DD_640KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:PUMA_ROBOT_DD_640KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-151 | QD_TRIUMPH_ADLER | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:QD_TRIUMPH_ADLER | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-152 | ROLAND_DD_W30_S330_W50_S50_S550 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:ROLAND_DD_S330_W50_S50_S550 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-153 | SORD_M68_HD_998KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:SORD_M68_HD_998KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-154 | TATUNG_EINSTEIN_DD_200KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TATUNG_EINSTEIN_DD_200KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-155 | TATUNG_EINSTEIN_DD_400KB | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TATUNG_EINSTEIN_DD_400KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-156 | TIMEX_FDD3000_80T2S | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TIMEX_FDD3000_80T2S | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-157 | TIMEX_FDD3000_40T1S | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TIMEX_FDD3000_40T1S | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-158 | TRS80_JV1 | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:TRS80_JV1 | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-159 | UKNC MFM 800KB Disk Layout | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:UKNC_MFM_800KB | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
+| software-160 | Unitel Videotex Floppy Disk | *.xml | hxc_xml_disk_layout, hxc_raw_floppy, profile:UNITEL_VIDEOTEX_FLOPPY_DISK | layout_preset: Preset for the common XML schema with an explicit raw geometry profile. |
