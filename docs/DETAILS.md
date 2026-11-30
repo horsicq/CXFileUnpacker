@@ -220,9 +220,15 @@ Listing, testing and extracting these installers work without `-p` or
 `--password-env`: the reader uses the embedded password for each member.
 Demolition-FX ZIP self-extractors also recover passwords from recognized
 producer imports and code references. Each member is decoded with full size
-and CRC checks before its recovered password is exposed as metadata. These
-files can be opened and extracted without password options; an explicit
-password remains an override for their ZIP reader.
+and CRC checks before its recovered password is exposed as metadata. When no
+such credential can be read, the reader falls back to a built-in table of
+known ZipCrypto key states, decrypting members whose key state it matches and
+confirming each match by decoding and a CRC check. Recovery through this
+fallback reports the matched key state (for example `recovered ZipCrypto key
+(dictionary index N)`) rather than a plaintext password, because only the key
+state is known. These files can be opened, listed, tested and extracted
+without password options; an explicit password remains an override for their
+ZIP reader.
 
 Use `xfu --get-password installer.exe` (or `xfu p installer.exe`) to retrieve
 verified embedded passwords without extracting files. The command reports

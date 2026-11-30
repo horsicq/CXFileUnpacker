@@ -477,7 +477,7 @@ the original snapshot.
 | `sfx tar` | `.exe` | Self-extracting TAR carrier exporting the validated embedded payload component. |
 | `sfx tgcf` | `.exe` | Self-extracting TGCF carrier exporting the validated embedded payload component. |
 | `SFX VMS DCX` | `.exe` | VMS DCX self-extractor preserving file-description and saveset streams. |
-| `sfx zipcentral` | `.exe` | Self-extracting ZIP carrier with member extraction and verified embedded-password recovery for Demolition-FX. |
+| `sfx zipcentral` | `.exe` | Self-extracting ZIP carrier: extracts members and recovers the Demolition-FX embedded password; also decrypts legacy self-extractors via a built-in table of known ZipCrypto key states when only the key state is recoverable. |
 | `sfx zoo` | `.exe` | Self-extracting ZOO carrier exporting the validated embedded payload component. |
 | `sfx zpak` | `.exe` | Self-extracting ZPAK carrier exporting the validated embedded payload component. |
 | `SFXSTART` | `.exe` | "SFXSTART" self-extracting executable (stored setup-kit container). |
