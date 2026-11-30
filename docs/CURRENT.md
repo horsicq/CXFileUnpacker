@@ -10,7 +10,7 @@ xfu --raw-profiles
 
 `--formats` lists recognized file types, including inspection-only formats.
 The local Windows build of XFileUnpacker 0.1.7 reported **1,757 file types**
-on 2026-11-27, including variants and the Binary fallback. The count depends
+on 2026-11-30, including variants and the Binary fallback. The count depends
 on the xxfclib sources selected at build time.
 
 `--capabilities` reports compiled archive read and create operations. Use
@@ -32,19 +32,19 @@ decoder workspaces have an aggregate 256 MiB RAM ceiling and stay in memory.
 
 ## Browse the catalog
 
-The tables are based on the catalog snapshot from 2026-10-04, with later
-reader additions noted in the relevant sections. Use the live list to resolve IDs and names in newer builds. Extensions are
+The tables were re-synced with the build's `--formats` list on 2026-11-30
+(earlier catalog snapshot: 2026-10-04). Use the live list to resolve IDs and names in newer builds. Extensions are
 conventional suffixes. **—** marks entries without an established suffix.
 
 | Group | Sections |
 | --- | --- |
-| Archive and package formats | [Archives](#archives-170) · [Compressed streams and encodings](#compressed-streams-and-encodings-88) · [Packages, installers and self-extractors](#packages-installers-and-self-extractors-185) · [Game archives and ROMs](#game-archives-and-roms-122) |
-| Disk, hardware, and executable formats | [Disk, disc and tape images](#disk-disc-and-tape-images-162) · [Filesystems and partitions](#filesystems-and-partitions-47) · [Firmware and hardware](#firmware-and-hardware-49) · [Executables and bytecode](#executables-and-bytecode-41) |
-| Media and document formats | [Images and graphics](#images-and-graphics-173) · [Audio and music](#audio-and-music-132) · [Video and multimedia](#video-and-multimedia-20) · [Documents and compound files](#documents-and-compound-files-21) |
-| Data and protocols | [Databases and storage](#databases-and-storage-24) · [Structured data and serialization](#structured-data-and-serialization-38) · [Network captures and protocols](#network-captures-and-protocols-55) · [Science and engineering](#science-and-engineering-145) · [Other](#other-1) |
+| Archive and package formats | [Archives](#archives-195) · [Compressed streams and encodings](#compressed-streams-and-encodings-108) · [Packages, installers and self-extractors](#packages-installers-and-self-extractors-209) · [Game archives and ROMs](#game-archives-and-roms-135) |
+| Disk, hardware, and executable formats | [Disk, disc and tape images](#disk-disc-and-tape-images-208) · [Filesystems and partitions](#filesystems-and-partitions-110) · [Firmware and hardware](#firmware-and-hardware-53) · [Executables and bytecode](#executables-and-bytecode-63) |
+| Media and document formats | [Images and graphics](#images-and-graphics-180) · [Audio and music](#audio-and-music-137) · [Video and multimedia](#video-and-multimedia-22) · [Documents and compound files](#documents-and-compound-files-23) |
+| Data and protocols | [Databases and storage](#databases-and-storage-27) · [Structured data and serialization](#structured-data-and-serialization-39) · [Network captures and protocols](#network-captures-and-protocols-55) · [Science and engineering](#science-and-engineering-145) · [Other](#other-48) |
 | Additional coverage | [Previously documented HxC readers](#previously-documented-hxc-readers-25) · [Open-source coverage additions](#open-source-coverage-additions-116) |
 
-## Archives (170)
+## Archives (195)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -52,13 +52,16 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `ACE` | `.ace` | ACE 1.x and ACE 2.x archive. |
 | `AIAFF` | `.a` | AIX small archive used for classic static-library members. |
 | `AIN` | `.ain` | AIN archive with a compressed directory and file members. |
+| `Aladdin DOS Self-UnStuffer archive` | `.sea` | Aladdin StuffIt DOS self-unstuffing archive. |
 | `ALZ` | `.alz` | ALZip ALZ archive with stored or compressed members. |
 | `AMIGALZX` | `.lzx` | Amiga LZX archive containing compressed file members. |
 | `AMPK` | `.ampk` | Amiga-Magazin AMPK versions 1-4 archive container. |
 | `android ab` | `.ab` | Android backup archives carrying encoded application data and backup metadata. |
 | `AppleSingle` | `.as` | AppleSingle (0x00051600) and AppleDouble (0x00051607) wrappers. |
 | `AR` | `.a`, `.lib`, `.deb` | Unix static-library archive with System V, GNU and BSD names. |
+| `ARC_CBM` | `.arc` | Commodore ARC/SDA archive. |
 | `ARCFS` | `.arc` | Acorn RISC OS ArcFS archive with a directory tree. |
+| `Archive` | — | Generic archive container. |
 | `ARJ` | `.arj` | ARJ archive supporting stored members and compression methods 1-4. |
 | `ARQ` | `.arq` | An ARQ archive, as written by Crusher!. |
 | `ARX` | `.arx` | ARX archive with LHA-style headers and stored or lh1 members. |
@@ -69,11 +72,13 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `bga` | `.gza`, `.bza` | BGA32 archive reader (.gza / .bza). |
 | `BIGAF` | `.a` | AIX big archive used for indexed static-library members. |
 | `BinaryII` | `.bny`, `.bxy`, `.sdk` | Apple II Binary II records with 128-byte padded file payloads. |
+| `Birdies archive` | — | Birdies archive format. |
 | `BORLANDPACK` | `.arc` | Borland PACK distribution archive containing packed files. |
 | `BVRP` | `.pac` | BVRP Software .PAC container; members use LZHUF (lh1). |
 | `C64WRAPTOR` | `.wra` | Commodore 64 Wraptor (*.wra, *.wr3). |
 | `CAB` | `.cab` | Microsoft Cabinet with Store, MSZIP, LZX and Quantum folders. |
 | `CFL` | `.dat` | CFL container with stored or compressed resource members. |
+| `ChArc archive` | — | ChArc compression archive. |
 | `CHIEFLZ` | — | ChiefLZ single-file wrapper carrying compressed member data. |
 | `CHIEFLZMULTI` | `.clz` | ChiefLZ multi-file archive with compressed member records. |
 | `CLAYLZ` | `.cmz` | Clay CMZ archive containing compressed file members. |
@@ -84,8 +89,11 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `CPIO` | `.cpio` | CPIO archive reader and newc writer. |
 | `CRU` | `.cru` | CRUSH archive with individually stored or compressed member records. |
 | `DFC` | `.dfc` | DFC disk archive with stored and PKWARE DCL members. |
+| `DGCA archive` | `.dgc` | DGCA compressed archive. |
+| `DH archive` | — | DH archive container. |
 | `DN` | `.138` | DOS Navigator 1.x archive with explicit data and directory records. |
 | `DTPACKED` | `.dt` | Delrina DT packed-file container exposing one payload. |
+| `DWC archive` | `.dwc` | DWC archiver archive. |
 | `EDC` | `.edc` | EDC Packed archive containing compressed file records. |
 | `egg` | `.egg` | Single-volume EGG archives supporting nonsolid stored blocks with CRC32 checks. |
 | `EPF` | `.epf` | East Point EPFS archive with a trailing member allocation table. |
@@ -95,6 +103,7 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `FIZ` | `.fiz` | Maximus FIZ archive with indexed stored file members. |
 | `FLS` | `.fls` | IBM SaveRam FLS container holding compressed member files. |
 | `FMC1` | `.cmp` | Form Master FMC1 archive containing named member records. |
+| `Fox SQZ compressed archive` | `.sqz` | Fox SQZ compressed archive. |
 | `FREEARC` | `.arc` | FreeArc archive; identification and listing depend on supported framing. |
 | `FTCOMP` | `.ftc` | FTCOMP ("A5 96 FD FF") packed-file. |
 | `GENIUS` | `.gpl` | Genius Library resource archive with indexed file members. |
@@ -132,20 +141,24 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `MCC` | `.reg` | MCC registration container with consecutive named member records. |
 | `MDCD` | `.mdcd` | MDCD archive (Mass Data CD builder); stored or Zoo-LZD members. |
 | `MI10` | `.mi10` | Amiga MI10 archive containing a compressed block chain. |
+| `MIME email / HTML archive` | `.eml`, `.mht` | MIME email or MHTML web archive. |
 | `MLB_FT` | `.mlb` | A stored MLB_FT archive with a 21-byte record directory. |
 | `MS-DOS BACKUP (v2.0-3.2)` | `.bak` | One file written by MS-DOS 2.0-3.2 BACKUP.EXE / BACKUP.COM. |
 | `ms_dos_backup2` | `.001` | MS-DOS 3.3-5.x BACKUP set (CONTROL.nnn + BACKUP.nnn). |
+| `MXM_SIMPLEARC` | — | MXM SimpleArc archive container. |
 | `MXS` | `.mxs` | MXS archive containing packed named file members. |
 | `nix nar` | `.nar` | Nix NAR filesystem archives containing padded directory, file, and symlink records. |
 | `nufx` | `.shk` | NuFX archives supporting counted stored data, resource and disk threads. |
 | `PACKIT` | `.pit` | A PackIt archive: a sixteen-byte banner, then a chain of tagged member records ending in a terminator tag. |
 | `PAIN` | `.dat` | CRDATA00 ("PAIN" diskmag) data container. |
 | `PAKLEO` | `.pll` | PAKLEO archive containing stored or compressed member files. |
+| `PAM PAK archive` | `.pak` | PAM PAK archive container. |
 | `PANORAMA` | `.dat` | Panorama archive using enciphered RAR member framing. |
 | `PAX` | `.pax` | GEM-View PAX ("LZF0") member chain. |
 | `PCSECURE` | — | Central Point PCSECURE protected file. |
 | `PDP11AR` | `.a` | UNIX V7 / 2BSD PDP-11's binary ar pre-dates the ASCII !<arch> format. |
 | `PEA` | `.pea` | PEA archive containing indexed file members and checksums. |
+| `PFPK archive` | — | PFPK archive. |
 | `PMA` | `.pma` | PMarc archive using LHA-style headers and pm0, pm1 or pm2 methods. |
 | `POVLABLZH` | `.lzh` | POVLAB resource archive using LHA-style compressed members. |
 | `POWERARC` | `.pk` | PowerArc archive with indexed named file members. |
@@ -157,21 +170,30 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `RNCA` | `.rnc` | Rob Northen "RNCA" multi-member archive. |
 | `RSVK` | `.dat` | RSVKDATA/DLIBDATA resource library containing named member records. |
 | `RTA` | `.rta` | Pocket Soft RTPatch archive containing compressed patch records. |
+| `RZIP archive` | `.rz` | rzip long-range redundancy compression archive. |
 | `SAF` | `.saf` | Stac Electronics SAF archive containing compressed member records. |
+| `SAR archive` | `.sar` | SAR archive, an LHA variant using spaced tags. |
 | `SCI` | `.sxd` | SCI archive containing consecutive stored member records. |
 | `SEAARC` | `.arc` | SEA ARC archive containing stored or compressed file members. |
 | `SEADATA` | `.dat` | Sea Data asset bundle with named resource records. |
 | `SECONDNATURE` | `.snx` | Second Nature archive containing named stored member records. |
+| `Secura SAC1 archive` | — | Secura SAC1 archive. |
 | `SHAR` | `.shar` | A shell archive: a /bin/sh script whose members are the bodies of its cat/sed here-documents. |
+| `Shell tail archive` | — | Shell script with an appended archive payload. |
 | `Sinner` | `.res` | CCT resource container containing stored named member files. |
 | `SLS` | `.sl$` | WinSense SLS wrapper holding one compressed file. |
+| `South Park SBPAK archive` | `.pak` | SBPAK archive from South Park games. |
 | `SPK` | `.spk` | !Spark / SparkFS archive (Acorn RISC OS), the ARC-style variant. |
 | `SQX` | `.sqx` | SQX archive containing indexed compressed file members. |
 | `SQZ` | `.sqz` | Squeeze It HLSQZ archive containing compressed file records. |
+| `SQZE compressed archive` | — | SQZE compressed archive. |
+| `StarForce OVL resource archive` | `.ovl` | StarForce OVL resource archive. |
+| `STOR resource archive` | — | STOR resource archive. |
 | `StuffIt` | `.sit` | Original StuffIt 1.x-4.x archive and later compatible container tags. |
 | `StuffIt 5 archive` | `.sit` | StuffIt version-five archive containing Macintosh file and resource data. |
 | `StuffIt split file` | `.1` | StuffIt segment containing slices of Macintosh resource and data forks. |
 | `stuffitx` | `.sitx` | A StuffIt X archive (StuffIt 7 and later, ".sitx"). |
+| `SuperDAT update archive` | — | McAfee SuperDAT update archive. |
 | `SWAG` | `.swg` | SWAG collection containing indexed programming-snippet records. |
 | `SWAGPACKET` | `.swg` | SWAG packet containing indexed stored snippet components. |
 | `TAR` | `.tar` | TAR archive with sequential headers and padded file contents. |
@@ -197,10 +219,13 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `TWS` | `.tws` | TWS archive containing stored or compressed file members. |
 | `UHARC` | `.uha` | UHARC archive reader (identification only). |
 | `ULEAD` | `.dsk` | A ULEAD container: a "U_LEAD CORP." header carrying a block table, then the blocks. |
+| `Unreal Engine PAK` | `.pak` | Unreal Engine PAK package archive. |
 | `VMARC` | `.vmarc` | IBM VMARC archive containing named stored or compressed members. |
 | `VMSSaveset` | `.bck` | An OpenVMS BACKUP save set: fixed-size blocks, each holding a packed sequence of records. |
 | `WARC` | `.warc` | WARC 1.0/1.1 web records; extracts resource and response content. |
+| `WebExe M2E container` | — | WebExe M2E packaged container. |
 | `WINTERSOFT` | `.wsa` | Wintersoft archive containing stored or compressed member records. |
+| `Xbox XUIZ archive` | — | Xbox XUIZ resource archive. |
 | `XEDITPACK` | `.pak` | XEDIT PACK container holding one compressed file payload. |
 | `XLAS` | `.xla` | XLAS container (Xtreme/DOS-era asset pack); LZSS members. |
 | `XORArchive` | `.zip` | XOR-masked ZIP and ARJ containers. |
@@ -219,13 +244,15 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `ZZ` | `.zz` | ZZ single-file wrapper holding a compressed data stream. |
 | `ZZZ` | `.zzz` | A ".ZZZ" archive: a chain of 24-byte "ZZZ" headers each followed by a PKWARE DCL Implode stream. |
 
-## Compressed streams and encodings (88)
+## Compressed streams and encodings (108)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
 | `age encrypted` | `.age` | Binary age v1 X25519 envelopes preserving unauthenticated encoded ciphertext chunks. |
 | `ALDUS` | — | Aldus compressed file supporting LZW, LZSH and DCL methods. |
+| `ASD compressed stream` | — | ASD compressed data stream. |
 | `ASH0` | `.ash` | Nintendo ASH0 compressed stream using adaptive Huffman coding. |
+| `BALZ` | `.balz` | BALZ ROLZ-based compressed stream. |
 | `base16` | `.hex` | Hexadecimal text encoding decoded into original binary byte sequences. |
 | `Base64` | `.b64` | Base64 text encoding decoded into its original binary payload. |
 | `BCM` | `.bcm` | BCM (BWT + context mixing) compressed stream. |
@@ -238,25 +265,35 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `BZ2` | `.bz2` | Bzip2 compressed stream containing one original file. |
 | `BZIP1` | `.bz` | Original bzip 0.15/0.21 stream with whole-file CRC verification. |
 | `CAZIP` | `.caz` | Computer Associates CAZIP / CAZIPXP. |
+| `CFD compressed stream` | — | CFD compressed data stream. |
 | `CompaqLZH` | — | Compaq driver or firmware wrapper containing one LHA-compressed file. |
+| `CPM_CRUNCH` | — | CP/M CRUNCH compressed file. |
+| `CRUNCHDISK` | — | CrunchDisk-compressed disk/data stream. |
+| `CSQ compressed data` | — | CSQ compressed data stream. |
 | `DCLStream` | `.dcl` | Raw PKWARE DCL (implode) stream. |
 | `DebugScript` | `.scr` | DOS DEBUG script with ASCII commands encoding binary payload bytes. |
 | `diet_compression` | `.dlz` | A data file compressed by Teddy Matsumoto's DIET (not the COM/EXE variants, which are executable packers). |
 | `DISKDOUBLER` | `.dd` | DiskDoubler compressed file and DDA2/DDAR archive. |
+| `DJcomp compressed data` | — | DJcomp compressed data stream. |
 | `DMA PACKED` | `.pk$` | DMA Packed single-file container with compressed payload data. |
 | `EDILZSS` | `.lzs` | EDI Install LZSS packed file. |
 | `fastlz sixpack` | `.6pk` | FastLZ 6PACK file entries with decoded Adler32-checked data chunks. |
 | `Freeze` | `.frz` | Freeze/Melt 1.x and 2.x adaptive-Huffman compressed streams. |
 | `GAS HUFF` | `.huf` | GAS single-file compression using static Huffman coding. |
 | `GPFPACK` | `.gpf` | Number of packed blocks in the payload chain. |
+| `GRZIP` | — | GRZip block-sorting compressed stream. |
 | `GZ` | `.gz` | Gzip stream with compressed data and CRC-protected framing. |
 | `hp3000 wrq` | `.wrq` | WRQ labelled transfers exposing declared fixed-record HP 3000 host-file bytes. |
 | `KPCK` | `.kpck` | KolibriOS kpack wrapper holding one compressed payload. |
+| `LDS compressed stream` | — | LDS compressed data stream. |
 | `LIF` | `.cmp` | The single-member LIF compressed-file container with "DC"/"DL" signatures. |
 | `LIZARD` | `.lizard` | Decode every standard Lizard frame in the stream to a caller device. |
 | `LOGITECH COMPRESS` | — | Logitech Compress wrapper holding one compressed file. |
 | `LPAK` | `.cmp` | LPAK single-file LZSS stream with a declared plaintext size. |
+| `LPAQ1` | — | LPAQ1 context-mixing compressed stream. |
+| `LPAQ5` | — | LPAQ5 context-mixing compressed stream. |
 | `LPAQ8` | — | LPAQ8 compressed stream; header identification without payload decoding. |
+| `LRZIP` | `.lrz` | Long Range ZIP compressed stream. |
 | `LZ4` | `.lz4` | Decode every standard LZ4 frame in the stream to a caller-provided device. |
 | `LZ4Demo` | `.lz4` | Legacy LZ4 framing from the lz4demo compression utility. |
 | `LZ5` | `.lz5` | Decode every standard LZ5 frame in the stream to a caller-provided device. |
@@ -277,9 +314,13 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `MS COMPRESS` | — | Microsoft SZDD and single-volume SZ. |
 | `Mwave` | `.z` | IBM Mwave distribution wrapper around a Unix compress stream. |
 | `NETWAREPACKED` | `.bin` | NetWare packed-file stream exposing one decoded payload. |
+| `NOWCOMPRESS` | — | NOWCOMPRESS compressed stream. |
 | `NPACK` | `.$` | Symantec NPack wrapper holding one compressed file. |
 | `OpenPGP ZIP-compressed packet` | `.gpg` | OpenPGP compressed packets exposing one decoded stream without signature authenticity verification. |
 | `ORACLE SQUEEZE` | `.sq` | Oracle/R:BASE Squeeze wrapper holding one compressed file. |
+| `PackageForTheWeb encoded CAB` | `.exe` | PackageForTheWeb-wrapped, encoded Microsoft CAB payload. |
+| `PAQ8` | — | PAQ8 context-mixing compressed archive. |
+| `PCOMPRESS_PACK` | — | PCOMPRESS packed compressed stream. |
 | `pem` | `.pem` | PEM text envelopes containing validated Base64-encoded certificate or key data. |
 | `PP20` | `.pp`, `.pp20` | PowerPacker (PP20 / PP11 / PPLS) single-stream. |
 | `ppmd` | `.pmd` | PPMd H/I single-file stream with compressed payload and source metadata. |
@@ -289,8 +330,10 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `Raw Deflate` | `.deflate` | Bare Deflate stream without zlib, gzip or ZIP framing. |
 | `RAW_LZW15V` | — | Raw LZW15V single-member compressed file. |
 | `RawStac` | — | Stac Electronics LZS stream with NO container header at all. |
+| `RDC compressed stream` | — | RDC (Ross Data Compression) stream. |
 | `RNC` | `.rnc` | Rob Northen Compression (RNC ProPack). |
 | `SCO` | `.Z` | SCO UNIX "compress -H" (LZH) stream. |
+| `SKF compressed stream` | `.skf` | SKF compressed data stream. |
 | `snappy framed` | `.sz` | Snappy framed streams decoding stored or compressed CRC32C-checked chunks. |
 | `SOFTRONICS` | — | Softronics version 2.00 container holding one compressed file. |
 | `SQ` | `.sq` | SQ (0x53 0x51 0xAC 0xAE) single-file squeezed container. |
@@ -303,16 +346,18 @@ conventional suffixes. **—** marks entries without an established suffix.
 | `UnixCompact` | `.C` | Offset of the coded stream (just past the two magic bytes). |
 | `uue` | `.uue` | UUencode or XXencode text streams carrying a named binary payload. |
 | `WII LZ77` | `.lz77` | Nintendo LZ10/LZ11 compressed data with back-reference coding. |
+| `Windows DCS LZMS` | — | Windows DCS container using LZMS compression. |
 | `WinLink` | — | WinLink packed-file ("02 00 00"). |
 | `WRZL` | `.bml` | WRZL carries Kurt Haenen's LZRW1/KH blocks (published in SWAG ARCHIVES/0041.PAS). |
 | `XPAK` | `.xpak` | An XPAK container: one 25-byte header and one packed stream. |
 | `xpk_compressed_file` | `.xpk` | Amiga XPK ("XPKF") packed file. |
 | `XZ` | `.xz` | XZ container holding an LZMA2-compressed data stream. |
 | `yenc_encoded_file` | `.yenc` | yEnc text transport encoding with checksummed binary payload blocks. |
+| `ZISOFS compressed file` | — | zisofs transparently compressed file for ISO 9660. |
 | `ZLIB` | `.zlib` | Standalone RFC 1950 zlib stream. |
 | `ZSTD` | `.zst` | Decode every standard frame in the stream to a caller-provided device. |
 
-## Packages, installers and self-extractors (185)
+## Packages, installers and self-extractors (209)
 
 See [installers and SFX](INSTALLERS_AND_SFX.md) for extraction commands and
 coverage by family. The py2exe and Nuitka onefile entries were added after
@@ -323,6 +368,7 @@ the original snapshot.
 | `ABBYY FineObjects` | `.exe` | ABBYY "Fine Objects" setup / patch executables (Lingvo 5, 1999). |
 | `Advanced Installer bootstrapper` | `.exe` | Windows installer bootstrapper supporting stored embedded packages with XOR masking. |
 | `AnalogX FFS` | `.exe` | AnalogX installers: a Watcom PE stub carrying an EmuCore "FFS" (Flat/Fast File System) payload. |
+| `Android APK Set` | `.apks` | Android APK Set bundle of split APKs. |
 | `APK` | `.apk` | Android application package using a ZIP container. |
 | `ARCV` | `.arv` | true = stock F=60 variant, false = compact F=32 variant. |
 | `ARCV2` | `.arv` | Eschalon Setup version 2 archive with compact LZHUF members. |
@@ -335,9 +381,11 @@ the original snapshot.
 | `BCW` | `.bcw` | BCW container (SmartBoard-era installer payload); identification only. |
 | `BeOSPackage` | `.pkg` | BeOS SoftwareValet installer package (.pkg). |
 | `BFF` | `.bff` | IBM AIX backup and installation package with named file records. |
+| `BitRock CookFS installer` | — | BitRock/InstallBuilder installer embedding a CookFS filesystem. |
 | `BND` | `.bnd` | PC-Install .BND disk-set volume; members use PKWARE DCL. |
 | `BWCF` | `.set` | Beame and Whiteside distribution set containing compressed files. |
 | `BWF` | `.bwf` | Beame & Whiteside distribution file. |
+| `Chromium CRX extension` | `.crx` | Chromium/Chrome CRX browser-extension package. |
 | `Clickteam Install Creator` | `.exe` | Clickteam Install Creator installers (1.x and 2.x). |
 | `Clickteam Multimedia Fusion` | `.exe` | Clickteam Multimedia Fusion 2 / Fusion 2.5 stand-alone application (runtime pack in the PE overlay). |
 | `Compaq SoftPaq 4` | `.exe` | The DOS executable ends in a 64-byte "!3PS" descriptor followed by length-prefixed stored members. |
@@ -347,17 +395,19 @@ the original snapshot.
 | `CPX` | `.cpx` | CPX software distribution container with LZW-compressed members. |
 | `CPX4` | `.cpx` | CPX version 4 distribution container with sectioned LZW-compressed members. |
 | `CreateInstall` | `.exe` | CreateInstall "instcrin" self-extractor (pre-Gentee CreateInstall). |
-| `crx` | `.crx` | CRX3 browser extension packages exposing protobuf headers and validated embedded ZIPs. |
 | `DCLMultiStream` | `.dcl` | Consecutive raw PKWARE DCL streams from an installer data volume. |
+| `Delphi Package Collection` | `.dpc` | Delphi Package Collection bundling runtime/design-time packages. |
+| `DeskSoft installer` | — | DeskSoft installer package. |
+| `DSL1 Img3 installer archive` | — | Apple Img3 installer container with DSL1 framing. |
 | `DSL2` | `.d00` | DS L installation archive with obfuscated member directory. |
 | `eBook Creator / SBook Builder` | `.exe` | eBook viewer executable containing appended page and resource stores. |
 | `ECMPACKED` | `.ecm` | EmmaSetup packed installation member with compressed payload. |
 | `ej-technologies install4j / exe4j` | `.exe` | Java application launcher containing install4j or exe4j embedded resources. |
 | `Eschalon EPSF` | `.exe` | Eschalon Setup 3 "EPSF" self-extractor. |
+| `Excelsior Installer` | — | Excelsior Installer self-extracting package. |
 | `F Install disk data` | — | F Install disk files containing tables of uncompressed installation members. |
 | `FinEAR` | — | "FINEAR" installer transport: a 17-byte header followed by a single LZHUF (LHA -lh1-) stream. |
 | `FlashJester Jugglor` | `.exe` | FlashJester Jugglor 2.x projector bundles (and "Exe Attachment"). |
-| `sfx inftool` | `.exe` | INFTool MRI self-extractors with masked CAB or older RSFX-terminated ZIP local records; encrypted ZIP members require a password. |
 | `FLD` | `.fld` | CodeBase installation file group with sequential compressed records. |
 | `FPAK` | `.pak` | FoxPro Distribution Kit (.pak) archive. |
 | `FRONTPAGETHEME` | `.elm` | Microsoft FrontPage theme package containing stored resource members. |
@@ -376,6 +426,7 @@ the original snapshot.
 | `Inno Setup` | `.exe` | Inno Setup executables exposing installation members; encrypted or external data unavailable. |
 | `installanywhere unix` | `.bin` | InstallAnywhere Unix wrappers exposing bounded VM, installer and resource components. |
 | `Installer VISE for Windows` | `.exe` | Windows Installer VISE executables supporting PE overlays and SIVM sections. |
+| `InstallJammer CRAP archive` | — | InstallJammer installer payload (CRAP archive). |
 | `InstallShield 12-2012 Setup` | `.exe` | InstallShield setup executable containing embedded installation data and resources. |
 | `InstallShield 3.x/5.x SFX` | `.exe` | InstallShield self-extracting executable carrying version-specific installation file records. |
 | `InstallShield 7 All-in-One Setup` | `.exe` | InstallShield all-in-one executable containing engine and installation payloads. |
@@ -383,6 +434,7 @@ the original snapshot.
 | `InstallShield Developer 7` | `.exe` | InstallShield Developer executable carrying installation engine files and resources. |
 | `InstallShield ISSetupStream` | `.exe` | InstallShield ISSetupStream containers supporting filters two and six for file records. |
 | `InstallShield MultiPlatform` | `.exe` | InstallShield MultiPlatform installer carrying embedded engine and package resources. |
+| `InstallShield OBL library` | `.obl` | InstallShield object library container. |
 | `InstallShield skin` | `.skin` | Obfuscated InstallShield setup.skin resource archive containing named dialog assets. |
 | `IPA` | `.ipa` | Apple iOS application package using a ZIP container. |
 | `IRIXSA` | `.sa` | IRIX standalone-tools distribution volume containing named file members. |
@@ -397,26 +449,35 @@ the original snapshot.
 | `java jmod` | `.jmod` | Java JMOD version-one packages exposing the complete validated embedded ZIP component. |
 | `JGsoft DeployMaster` | `.exe` | JGsoft DeployMaster 2.x setup package (Delphi PE stub with the installation data in its overlay). |
 | `KRZIP self-extractor` | `.exe` | KRZIP setups (Kryloff Technologies, Delphi installer stub). |
+| `LHPAK_SFX` | `.exe` | LHPAK self-extracting archive. |
+| `LHSFX` | — | LHA self-extracting archive. |
 | `LIFKD` | `.lif` | Knowledge Dynamics LIF installation library with compressed members. |
 | `LingvoArc` | `.lva` | The two ABBYY Lingvo / FineReader distribution-disk formats. |
+| `Lyme SFX installer` | — | Lyme self-extracting installer archive. |
 | `makeself` | `.run` | Makeself shell installers exposing embedded encoded TAR or compressed TAR components. |
+| `MetaProducts installer` | — | MetaProducts installer package. |
 | `MicroFox PUT` | `.put`, `.ins` | MicroFox PUT archives using LHA member chains and proprietary methods. |
 | `MIZ` | `.miz` | MIZ compressed-file wrapper carrying one original payload. |
+| `MoleBox SVFS package` | — | MoleBox virtual filesystem (SVFS) package. |
 | `Mozilla MAR` | `.mar` | Mozilla ARchive (Firefox update MAR). |
 | `MVA` | `.mva` | MVA installation archive with stored or zlib-compressed files. |
+| `Netopsystems FEAD installer` | — | Netopsystems FEAD Optimizer compressed installer. |
 | `NetWare2` | `.bin` | NetWare installation-disk container holding named packed file records. |
 | `NID` | `.nid` | An "NI" install-set volume (DISK001.NID, RAID001.DAT, Z.PAC). |
 | `NPM` | `.tgz` | npm package stored as a gzip-compressed TAR archive. |
+| `NSIS` | `.exe` | Nullsoft Scriptable Install System installer. |
 | `Nuitka onefile` | `.exe` | Windows onefile launcher containing a native program, DLLs, and data. Supports the Nuitka 4.4 layout and older Zstandard-compressed `KAY` streams. |
 | `Nullsoft PiMP` | `.exe` | Nullsoft PiMP (Plug-in Mini Packager, 1999-2000) installers. |
 | `O'Setup` | `.exe` | O'Setup MZ installers supporting stored or SZDD-compressed installation members. |
 | `Oberon` | `.z` | Oberon installation archive containing packed member files. |
 | `OPC` | `.opc` | OS2Point software package containing a byte-obfuscated ZIP archive. |
+| `PatchWise ZSB archive` | `.zsb` | PatchWise ZSB installer archive. |
 | `PC-Install` | `.exe` | PC-Install executables supporting DCL-compressed groups and plain staging records. |
 | `PCInstall` | `.shr` | PC-Install installer data file (*.SHR). |
 | `PCOMMOS2` | — | IBM PCOMM installation file with a bare LZ77 stream. |
 | `Phar` | `.phar` | PHP PHAR application archive with supported container variants. |
 | `pmarc sfx` | `.com` | PMarc self-extracting COM carriers exposing complete validated embedded archive components. |
+| `PX named-resource package` | — | PX named-resource package. |
 | `py2exe` | `.exe` | Windows launcher with a `PYTHONSCRIPT` resource. Extracts marshalled entry and startup code plus the appended ZIP when present. |
 | `PyInstaller CArchive` | `.exe` | Launcher with embedded script records, libraries, data, and archives. Open an extracted `PYZ.pyz` separately to extract its Python modules. |
 | `PYZ` | `.pyz` | PyInstaller archive containing compressed Python modules and marshalled index. |
@@ -434,6 +495,7 @@ the original snapshot.
 | `RTPatch Setup volume` | `.001` | RTPatch installer volumes containing update records and encoded patch data. |
 | `SBX self-extractor` | `.exe` | SBX self-extractor (SBSETUP installer, "SB1" record chain). |
 | `SCF` | `.scf` | Hijaak/PrintPartner .SCF setup container; members use PKWARE DCL. |
+| `SDS_SFX` | `.exe` | SDS self-extracting archive. |
 | `Setup Factory` | `.exe` | Setup Factory versions five or six executables exposing installation payload records. |
 | `sfx 7zip` | `.exe` | Self-extracting 7ZIP carrier exporting the validated embedded payload component. |
 | `sfx ace` | `.exe` | Self-extracting ACE carrier exporting the validated embedded payload component. |
@@ -458,6 +520,7 @@ the original snapshot.
 | `sfx ha` | `.exe` | Self-extracting HA carrier exporting the validated embedded payload component. |
 | `sfx hap` | `.exe` | Self-extracting HAP carrier exporting the validated embedded payload component. |
 | `sfx imp` | `.exe` | Self-extracting IMP carrier exporting the validated embedded payload component. |
+| `sfx inftool` | `.exe` | INFTool MRI self-extractors with masked CAB or older RSFX-terminated ZIP local records; encrypted ZIP members require a password. |
 | `sfx kwaj` | `.exe` | Self-extracting KWAJ carrier exporting the validated embedded payload component. |
 | `sfx lha` | `.exe`, `.com` | LHarc or LArc self-extractors exposing the complete validated embedded archive. |
 | `sfx lzx` | `.exe` | Self-extracting LZX carrier exporting the validated embedded payload component. |
@@ -482,10 +545,13 @@ the original snapshot.
 | `sfx zpak` | `.exe` | Self-extracting ZPAK carrier exporting the validated embedded payload component. |
 | `SFXSTART` | `.exe` | "SFXSTART" self-extracting executable (stored setup-kit container). |
 | `sis` | `.sis`, `.sisx` | Symbian / EPOC installation package (SIS, SISX). |
+| `Smart Install Maker installer` | — | Smart Install Maker setup installer. |
 | `SMSIPAK` | `.pak` | SMSIPAK distribution volume with stored or DCL-compressed files. |
 | `SoftPaq2` | `.exe` | Compaq/HP SoftPaq distribution executable with appended file directories. |
+| `Solaris compressed package` | `.pkg` | Compressed Solaris SVR4 package (datastream) archive. |
 | `SolarisPackage` | `.pkg` | SVR4 / Solaris package datastream (pkgtrans, pkgadd). |
 | `Solitaire Deluxe` | `.1` | Solitaire Deluxe installation volume containing named member files. |
+| `Spear of Destiny installer archive` | — | Spear of Destiny game installer archive. |
 | `SPIS` | `.spis` | GP-Install SPIS container with independently compressed members. |
 | `Spoon Installer` | `.exe` | Spoon Installer MZ executables exposing checked bzip2 installation members. |
 | `Starkit` | `.kit` | Tcl Starkit application stored in a Metakit virtual-filesystem database. |
@@ -496,17 +562,20 @@ the original snapshot.
 | `Tarma Installer` | `.exe` | Tarma version-five installers exposing numbered package blocks and partial-container flags. |
 | `TopSpeed` | `.dsk` | TopSpeed installation wrapper exposing one original file. |
 | `TWRX` | `.tzf` | The TWRX installer container (*.TZF). |
+| `VisualWare installer` | — | VisualWare installer package. |
 | `VMSDatabase` | `.pcsi` | OpenVMS PCSI product kit represented as a BER-like record tree. |
 | `VMSPCSI` | `.pcsi$compressed` | OpenVMS compressed PCSI installation kit using DCX context tables. |
 | `WarpIN package` | `.wpi` | A WarpIN package: the archive of the OS/2 / eComStation / ArcaOS "WarpIN" installer. |
 | `WASP installer` | `.exe` | WASP (Windows Auto Setup Package, Cerious Software 1994). |
+| `Wii WAD package` | `.wad` | Nintendo Wii WAD installable title package. |
 | `winimage zip` | `.exe` | WinImage self-extracting ZIP carriers supporting stored validated member data. |
 | `Wise Installation System` | `.exe` | Wise Installation System installers (Wise16 NE / Wise32 PE). |
 | `WPK` | `.wpk` | Memo of the archive-wide sorter probe. |
 | `XAR` | `.xar` | XAR archive with a compressed XML member directory. |
+| `Xbox STFS PIRS/LIVE/CON package` | — | Xbox 360 Secure Transacted File System package (PIRS/LIVE/CON). |
 | `ZTC` | `.ztc` | Zortech/Symantec distribution archive with LZHUF-compressed member pages. |
 
-## Game archives and ROMs (122)
+## Game archives and ROMs (135)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -523,10 +592,12 @@ the original snapshot.
 | `bioware biff` | `.bif` | BioWare BIFF variable-resource archives excluding fixed or compressed resources. |
 | `bioware erf` | `.erf`, `.mod`, `.hak`, `.sav` | BioWare ERF, MOD, HAK and SAV archives supporting unencrypted resources. |
 | `bioware rim` | `.rim` | BioWare RIM version-one archives containing indexed stored resource payloads. |
+| `Bohemia PBO archive` | `.pbo` | Bohemia Interactive PBO archive used by Operation Flashpoint and Arma. |
 | `BSN` | `.bsn` | BSA BSN archive with CRC-protected member headers and payloads. |
 | `build grp` | `.grp` | Build engine GRP archives containing indexed stored game resources. |
 | `CAT` | `.cat` | Software Creations / Bullfrog-era .CAT catalogue: a flat stored directory. |
 | `CatSystem KIF` | `.int` | Copy a member to a caller-owned device; NULL verifies it only. |
+| `CGJP game archive` | — | CGJP game resource archive. |
 | `CKP game archive` | `.ckp` | CKP game archive with validated named member records. |
 | `commodore crt` | `.crt` | Commodore cartridge images containing hardware headers and stored chip packets. |
 | `cpk` | `.cpk` | CRI Middleware CPK resource archive. |
@@ -539,13 +610,18 @@ the original snapshot.
 | `EALIB` | `.lib` | Electronic Arts resource library containing named file records. |
 | `EAREFPACK` | `.qfs` | Electronic Arts RefPack wrapper holding compressed resource data. |
 | `EdgeDataPak archive` | `.edp` | EdgeDataPak game archive with validated named member records. |
+| `Fallout DAT` | `.dat` | Fallout game data archive. |
 | `fromsoftware binder` | `.bnd` | FromSoftware BND3 or BND4 binders supporting indexed stored game resources. |
+| `Fury of the Furries DAT archive` | `.dat` | Data archive from the game Fury of the Furries. |
 | `GAMOS` | `.gpf` | GAMOS PACKED FILE (.gpf) archive. |
+| `GARbro game archive` | — | Game resource archive of a kind supported by GARbro. |
 | `GOB` | `.gob` | LucasArts GOB game archive with an indexed member directory. |
 | `Godot PCK resource pack` | `.pck` | Godot resource pack containing indexed game files and asset payloads. |
+| `GTA IMG v2 archive` | `.img`, `.dir` | Grand Theft Auto IMG version 2 archive. |
 | `halflife wad3` | `.wad` | Half-Life WAD3 archives exposing stored texture and resource lumps. |
 | `HOG` | `.hog` | Descent 1/2 HOG archive containing sequential stored members. |
 | `HOG2` | `.hog` | Descent 3 HOG2 game archive with an indexed directory. |
+| `Humongous TLKB archive` | — | Humongous Entertainment TLKB resource archive. |
 | `idtech bsp` | `.bsp` | Quake II or III BSP maps exposing stored encoded map lumps. |
 | `Infogrames PAK` | `.pak` | Infogrames / AITD engine .PAK. |
 | `JAM` | `.jam` | JAM game resource archive with stored directory-tree members. |
@@ -563,6 +639,7 @@ the original snapshot.
 | `MegatechVol` | `.vol` | Megatech Software .VOL resource volume. |
 | `mohawk mhk` | `.mhk` | Mohawk resource archives exposing encoded members from validated resource tables. |
 | `MPQ` | `.mpq` | Blizzard MoPaQ (MPQ) game archive. |
+| `MSX ROM image` | `.rom` | MSX cartridge ROM image. |
 | `mythic myp` | `.uop` | Mythic MYP or UOP versions four or five archives supporting stored members. |
 | `nes rom` | `.nes` | NES ROM containers exposing cartridge headers and program or character banks. |
 | `NeXAS PAC` | `.pac` | NeXAS PAC archives: 12-byte header with positive LE count and mode 0..4. |
@@ -598,12 +675,15 @@ the original snapshot.
 | `relic sga` | `.sga` | Relic SGA archives exposing supported indexed stored game resource members. |
 | `renpy rpa` | `.rpa` | Ren'Py RPA3 archives decoding restricted indices while preserving stored file payloads. |
 | `RES` | `.res` | Game resource container with a fixed directory of stored members. |
+| `RPG Maker MV encrypted media` | `.rpgmvp`, `.rpgmvo`, `.rpgmvm` | RPG Maker MV encrypted media asset. |
 | `rpg_maker_rgssad` | `.rgssad`, `.rgss2a`, `.rgss3a` | An RPG Maker (RGSS) resource archive: Game.rgssad (XP), Game.rgss2a (VX) and Game.rgss3a (VX Ace). |
 | `RSC` | `.rsc` | Resource container with a fixed directory of stored payloads. |
 | `sar ns` | `.sar` | NScripter SAR archives with stored members and big-endian indices. |
+| `SEGA Master System ROM` | `.sms` | SEGA Master System ROM image. |
 | `sega megadrive rom` | `.md`, `.bin` | Unwrapped big-endian Mega Drive ROMs validating headers and stored cartridge data. |
 | `Settlers` | `.pa` | Settlers game resource file with indexed size and offset records. |
 | `Silmarils` | `.io` | A Silmarils ALIS script container (.IO / .CO / .DO). |
+| `Smile Game Builder pack` | — | Smile Game Builder resource pack. |
 | `sony psarc` | `.psarc` | Sony PSARC version-1.4 archives supporting unencrypted tables and stored blocks. |
 | `sony psp pbp` | `.pbp` | PSP PBP version-one homebrew packages exposing validated metadata and executable sections. |
 | `STK` | `.stk` | Coktel Vision STK/ITK game archive with indexed resource files. |
@@ -612,7 +692,9 @@ the original snapshot.
 | `Teacy` | `.dat` | A Teacy ".DAT" archive: a 16-bit member count followed by a directory of 24-byte records and stored payloads. |
 | `telltale_ttarch` | `.ttarch2` | A Telltale Tool ".ttarch2" archive (2012 and later games). |
 | `terminalreality pod` | `.pod` | Terminal Reality POD2 archives containing stored resources with verified CRCs. |
+| `TIC-80 cartridge` | `.tic` | TIC-80 fantasy-console cartridge. |
 | `tiled tmx` | `.tmx` | Tiled TMX1.x finite orthogonal maps with embedded tilesets and uncompressed layers. |
+| `Titan Quest ARC archive` | `.arc` | Titan Quest game resource archive. |
 | `totalannihilation hpi` | `.hpi` | Total Annihilation HPI version-one archives supporting unencrypted stored members. |
 | `unity serialized` | `.assets` | Unity SerializedFile version-22 containers exposing stored objects without type trees. |
 | `unityfs` | `.bundle`, `.unity3d` | UnityFS versions six through eight bundles supporting stored data blocks. |
@@ -633,19 +715,24 @@ the original snapshot.
 | `ypf` | `.ypf` | YU-RIS engine YPF resource archive. |
 | `zx spectrum szx` | `.szx` | Spectrum SZX v1.0-v1.5 snapshots with uncompressed RAM pages. |
 
-## Disk, disc and tape images (162)
+## Disk, disc and tape images (208)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
 | `2IMG` | `.2mg` | Apple II 2IMG disk image: a 64-byte header with image, comment and creator extents. |
+| `86Box 86F` | `.86f` | 86Box 86F raw floppy-disk flux image. |
 | `AaruFormat` | `.aif` | AaruFormat version 2 block-media image with bounded component records. |
 | `acorn uef` | `.uef` | Uncompressed Acorn UEF v0.10 tape subset with original data blocks. |
 | `acorn_atom_disk` | `.40t` | Acorn Atom DOS disk image. |
 | `act apricot pc xi raw` | `.img` | Apricot raw FAT12 disk images with validated geometry and allocation tables. |
 | `adam` | `.dsk` | Coleco Adam disk images containing EOS filesystem directory members. |
+| `Advanced Forensic Format` | `.aff` | Advanced Forensic Format disk image. |
 | `Alcohol 120% MDS/MDF` | `.mds` | Alcohol 120% MDS v1.4 / companion MDF. |
+| `AmDOS disk layout` | — | Amstrad AmDOS disk image layout. |
 | `Amiga ADF` | `.adf` | Amiga floppy disk images exposing supported filesystem directory members. |
+| `amiga ext adf` | `.adf` | Extended Amiga ADF floppy image. |
 | `amiga ipf` | `.ipf` | IPF disk images preserving CRC-checked encoded tracks without weak cells. |
+| `amiga old ext adf` | `.adf` | Old extended Amiga Disk File floppy image variant. |
 | `amstrad cpc dsk` | `.dsk` | Standard and extended CPC DSK images exporting stored sectors. |
 | `AnaDisk sector disk image` | `.ana` | AnaDisk sequential sector records; conservative probing requires two populated sectors. |
 | `Android sparse image` | `.img` | Android sparse disk image with raw, fill and skip chunks. |
@@ -654,20 +741,30 @@ the original snapshot.
 | `apple a2r` | `.a2r` | Apple A2R2 captures preserving timing streams or normalized bit captures. |
 | `Apple Disk Copy 6 NDIF image` | `.img` | Apple Disk Copy 6 NDIF disk image reader (MacBinary-wrapped). |
 | `Apple DiskCopy 4.2` | `.dc42` | Apple DiskCopy 4.2 floppy image. |
+| `Apple DOS hybrid disk` | — | Apple II hybrid DOS 3.3 disk image. |
+| `Apple Hardware Test LOC` | — | Apple Hardware Test disk layout/locator image. |
+| `Apple II cassette WAV` | `.wav` | Apple II cassette tape data captured as WAV audio. |
+| `apple nib` | `.nib` | Apple II nibble-level floppy-disk image. |
 | `Apple sparse bundle` | `.sparsebundle` | Apple sparse-bundle image with band-organized disk data. |
 | `apple woz` | `.woz` | Apple WOZ1/WOZ2 5.25-inch images preserving original track bitstreams. |
 | `Apricot` | `.dsk` | ACT Apricot disk image with tagged literal and run-length records. |
 | `ApriDisk` | `.apr` | ApriDisk floppy image storing typed compressed sector records. |
 | `atari atr` | `.atr` | Atari ATR images exporting raw 128/256-byte sectors without filesystem recovery. |
 | `atari cas` | `.cas` | Atari FUJI cassette images containing framed data and FSK pulse words. |
+| `atari dim` | `.dim` | Atari ST DIM disk image. |
 | `atari pasti stx` | `.stx` | Pasti STX v3 simple tracks exporting original error-checked sector records. |
 | `atari st msa` | `.msa` | Atari ST MSA disk images with decoded E5 RLE tracks. |
+| `Basic Lisa Utility BLU` | `.blu` | Basic Lisa Utility (BLU) disk image for the Apple Lisa. |
+| `BlindWrite 4` | `.bwt`, `.bwi` | BlindWrite 4 CD/DVD disc image. |
 | `blindwrite_5_6_image` | `.b5t`, `.b6t` | BlindWrite 5/6 disc descriptor referencing companion track-data files. |
+| `Bochs Growing disk image` | `.img` | Bochs growing (sparse) hard-disk image. |
 | `bondwell 2 disk` | `.dsk` | Bondwell raw CP/M disk images with validated live directory entries. |
 | `camputers_lynx_ldf` | `.ldf` | Camputers Lynx .LDF floppy image. |
 | `casio fz 1 disk` | `.img` | Casio FZ-1 sampler disks with fixed geometry and allocation structures. |
 | `CDRDAO TOC` | `.toc` | CDRDAO TOC descriptor referencing companion disc-track data files. |
 | `CDRWIN CUE sheet` | `.cue` | CDRWIN text descriptors identifying disc tracks and backing image files. |
+| `CFFA disk layout` | — | Disk image layout for the CFFA CompactFlash card for the Apple II. |
+| `CisCopy DC-File` | `.dcf` | CisCopy DC-File floppy-disk image. |
 | `CISO` | `.cso` | Compressed ISO disc image supporting CISO, ZISO and DAX layouts. |
 | `CISO v2` | `.cso` | CISO version 2 compressed ISO image with block indexing. |
 | `CloneCD CCD/IMG/SUB` | `.ccd` | CloneCD disc descriptor with companion image and subchannel data. |
@@ -686,10 +783,16 @@ the original snapshot.
 | `commodore tap` | `.tap` | Commodore TAP v0/v1 cassette images containing framed pulse trains. |
 | `CopyDisk` | `.dsk` | A COPYDISK image: a 0x20-byte header and then the raw sector image. |
 | `CopyQM` | `.cqm` | Sydex CopyQM floppy image with a run-length-compressed sector dump. |
+| `CopyTape tape image` | — | CopyTape tape archive image. |
 | `daemon_tools_mdx` | `.mdx`, `.mds` | DAEMON Tools single-file MDX or MDS-v2 disc image. |
 | `dart` | `.dart` | Apple DART (Disk Archival/Retrieval Tool) image. |
+| `DataPackRat WC Disk Image` | — | DataPackRat WC disk image. |
 | `DAX compressed ISO` | `.dax` | DAX compressed ISO disc image with indexed compressed blocks. |
+| `DCP floppy image` | `.dcp` | DCP floppy-disk image. |
 | `ddd` | `.ddd` | DDD / DDD Pro (Dalton's Disk Disintegrator). |
+| `DFSee compressed sector image` | — | Compressed sector-level disk image produced by DFSee. |
+| `Digital Research DiskCopy` | — | Digital Research DiskCopy floppy image. |
+| `discferret dfi` | `.dfi` | DiscFerret DFI flux disk image. |
 | `DiskDupe` | `.ddi` | DiskDupe DDI floppy image with sector data. |
 | `DiskExpress` | `.dxp` | Disk eXPress floppy image with stored or independently compressed tracks. |
 | `DiskJuggler` | `.cdi` | DiscJuggler CDI image with disc sessions and track data. |
@@ -697,22 +800,32 @@ the original snapshot.
 | `DMK` | `.dmk` | healthy-sector reconstruction of DMK images. |
 | `DMS` | `.dms` | DMS is the archiver Amiga bulletin boards used to ship floppy images. |
 | `Dolphin RVZ GameCube image` | `.rvz` | Dolphin RVZ v1 GameCube images, exposed as a reconstructed ISO member. |
+| `DOS.MASTER disk layout` | — | DOS.MASTER partitioned disk layout for Apple II. |
 | `dragon cas` | `.cas` | Dragon/CoCo CAS tape blocks with mandatory EOF and checked checksums. |
 | `dragon vdk` | `.vdk` | Dragon VDK v0x10 disk images exporting stored sectors and descriptors. |
 | `Dreamcast GDI` | `.gdi` | Copy an exact track to a device; NULL destination verifies/read-checks it. |
+| `ECM CD image` | `.ecm` | Error Code Modeler compressed CD/disc image. |
+| `emax disk` | — | emax disk image. |
 | `EMT` | `.emt` | "EMT" compressed diskette image (EMT4OS2 / EMT4PM / EMT4PMW). |
 | `Encrypted Apple disk image` | `.dmg` | Encrypted Apple disk image preserving headers and encrypted regions. |
+| `ensoniq gkh` | `.gkh` | Ensoniq GKH disk image. |
 | `ewf2_ex01` | `.Ex01` | Expert Witness Compression Format 2 (EnCase 7+ .Ex01). |
 | `Expert Witness / EnCase EWF v1` | `.E01` | EnCase EWF version-one forensic image with segmented evidence data. |
 | `FDCOPY CFI` | `.cfi` | FDCOPY CFI floppy image with compressed sector data. |
 | `FDI` | `.fdi` | FDI floppy image describing tracks and sector contents. |
+| `FDX68 FDX` | `.fdx` | FDX68 floppy-disk flux image. |
 | `gbi` | `.gbi` | gBurner GBI compressed disc image. |
 | `Gotek disk collection` | — | Gotek disk collection containing fixed-geometry floppy images. |
 | `HDCopy` | `.img` | HD-COPY floppy image with stored or compressed track data. |
+| `Heathkit H17` | `.h17` | Heathkit H17 floppy disk image. |
 | `HFE` | `.hfe` | HxC HFE floppy image, including checksum-verified IBM and Amiga MFM sectors; unavailable Amiga tracks produce an explicitly partial ADF. |
 | `hsf` | `.iso` | High Sierra (pre-ISO 9660) CD-ROM image. |
 | `hxc mfm` | `.mfm` | HxC MFM captures preserving indexed raw bitcell tracks without decoding. |
+| `hxc qd` | `.qd` | HxC Quick Disk image. |
+| `hxc raw floppy` | — | HxC raw floppy image. |
+| `hxc stream` | — | HxC floppy emulator stream image. |
 | `HxC Stream HFE` | `.hfe` | HxC "Stream HFE" flux image. |
+| `hxc xml disk layout` | `.xml` | HxC floppy emulator XML disk-layout description. |
 | `hxc_hfe_extended` | `.hfe` | HxC Floppy Emulator "extended" HFE (format revision 1, hxcfe HXC_EXTHFE). |
 | `hxc_hfe_hddd_a2_variant` | `.hfe` | HxC HFE Apple II variant with doubled-rate bit-cell encoding. |
 | `hxc_hfe_v3` | `.hfe` | HxC Floppy Emulator HFE v3 image ("HXCHFEV3"). |
@@ -727,7 +840,9 @@ the original snapshot.
 | `LUKS` | — | LUKS encrypted-volume headers and stored encrypted payload components. |
 | `MAME CHD` | `.chd` | MAME compressed hard disk images exposing supported hunk data. |
 | `mame floppy image mfi` | `.mfi` | MAME floppy images containing compressed flux tracks and recoverable sector data. |
+| `MAXI Disk` | — | MAXI Disk floppy disk image. |
 | `mgt` | `.mgt` | MGT disk image (+D / DISCiPLE / SAM Coupe). |
+| `Micral N raw floppy geometry` | — | Micral N raw floppy image geometry. |
 | `moof` | `.moof` | Applesauce MOOF (Macintosh 3.5" floppy). |
 | `msx cas` | `.cas` | MSX CAS binary tape files with checked load ranges. |
 | `MYZ80 disk image` | — | MYZ80 emulator disk image exposing its configured sector layout. |
@@ -740,7 +855,9 @@ the original snapshot.
 | `nintendo gcm` | `.gcm`, `.iso` | GameCube disc images exposing bounded DOL executables and filesystem files. |
 | `nintendo wbfs` | `.wbfs` | Single-disc Wii WBFS images exposing mapped stored disc-cluster components. |
 | `North Star NSI disk image` | `.nsi` | Headerless North Star NSI sector dumps. |
+| `oric dsk` | `.dsk` | Oric computer floppy-disk image. |
 | `oric tap` | `.tap` | Oric TAP ordinary BASIC/machine-code records with bounded filenames and payloads. |
+| `OzDOS disk layout` | — | OzDOS disk image layout for the Apple II. |
 | `parallels hdd` | `.hdd`, `.hds` | Parallels sparse hard disk images with mapped guest disk sectors. |
 | `partclone_image` | `.img` | Partclone version 0002 image with preserved allocated-block data. |
 | `Partimage` | `.partimg` | NULL destination verifies data and checksums without writing. |
@@ -763,7 +880,10 @@ the original snapshot.
 | `qemu enhanced disk` | `.qed` | QEMU QED sparse disk images with guest block allocation tables. |
 | `QRST` | — | Compaq QRST diskette set with run-length-compressed floppy tracks. |
 | `rawcd` | `.bin` | Raw CD sector images exposing validated cooked user-data sectors. |
+| `Ray Arachelian DIM` | `.dim` | Ray Arachelian DIM disk image. |
+| `RS-IDE disk image` | — | RS-IDE hard-disk image for ZX Spectrum peripherals. |
 | `SABDU` | `.sdu` | SAB Diskette Utility image with geometry and raw sectors. |
+| `samcoupe sad` | `.sad` | SAM Coupe SAD disk image. |
 | `SaveDskF` | `.dsk` | IBM SaveDskF diskette image with stored or compressed sectors. |
 | `SCL` | `.scl` | ZX Spectrum SCL disk catalogue followed by concatenated file sectors. |
 | `SDI` | `.sdi` | Stream a zero-based member to a borrowed output device. |
@@ -771,17 +891,22 @@ the original snapshot.
 | `SIMH CP/M disk image` | — | SIMH CP/M disk image with 137-byte physical sector records. |
 | `Snatch-it CP2 disk image` | `.cp2` | Snatch-it CP2 version 3.02 floppy image containing sector data. |
 | `SOS` | `.adf` | Bootable Amiga disk image with a fixed member directory. |
+| `speccydos sdd` | `.sdd` | SpeccyDOS SDD disk image for the ZX Spectrum. |
 | `spectrum_udi` | `.udi` | ZX Spectrum UDI ("Ultra Disk Image", Alex Makeev) raw-track floppy image. |
 | `supercard scp` | `.scp` | SuperCard floppy captures preserving 16-bit flux records without sector decoding. |
 | `t64` | `.t64` | Commodore T64 tape archives preserving PRG load addresses and entries. |
+| `T98 hard disk image` | `.thd` | T98 PC-98 emulator hard disk image. |
 | `T98-Next NFD` | `.nfd` | T98-Next NFD floppy image (NEC PC-98), revisions r0 ("T98FDDIMAGE.R0") and r1 ("T98FDDIMAGE.R1"). |
 | `TeleDisk` | `.td0` | Sydex TeleDisk floppy image with stored or compressed tracks. |
 | `Thomson FD disk image` | `.fd` | Headerless Thomson double-sided FD dumps. |
 | `Thomson SAP` | `.sap` | Stream the zero-based member to a borrowed device at its current cursor. |
+| `ti99 pc99` | — | TI-99/4A PC99 emulator disk image. |
+| `Trackstar APP` | — | Trackstar Apple II emulator disk image. |
 | `TRDOS` | `.trd` | TR-DOS (.TRD) ZX Spectrum Beta Disk image. |
 | `TRS-80 JV1` | `.jv1` | TRS-80 JV1 disk image reader (TRSDOS/LDOS). |
 | `TRS-80 JV3` | `.jv3` | TRS-80 JV3 floppy image (Jeff Vavasour's format, as used by xtrs). |
 | `uif` | `.uif` | MagicISO UIF ("Universal Image Format") disc image. |
+| `UniDOS disk layout` | — | UniDOS disk image layout for the Apple II. |
 | `vdi` | `.vdi` | VirtualBox disk images exposing stored or sparse guest sectors. |
 | `VHDDynamic` | `.vhd` | Microsoft VHD disk image (fixed, dynamic, differencing). |
 | `VHDX` | `.vhdx` | Virtual hard disk container with metadata and mapped guest sectors. |
@@ -790,9 +915,12 @@ the original snapshot.
 | `VMDK` | `.vmdk` | VMware sparse extent (VMDK) disk image. |
 | `vmdk_cowd_sparse` | `.vmdk` | VMware COWD sparse extent (ESX/GSX vmfsSparse) disk image. |
 | `vmdk_sesparse` | `.vmdk` | VMware seSparse (space-efficient sparse) VMDK extent. |
+| `vtr disk` | — | vtr disk image. |
 | `WIM` | `.wim` | Windows Imaging container with metadata and compressed file resources. |
+| `Windows Logical Disk Manager` | — | Windows Logical Disk Manager (LDM) dynamic-disk metadata. |
 | `WUX` | `.wux` | Stream a zero-based member to a borrowed output device. |
 | `X68000 DIM floppy image` | `.dim` | Sharp X68000 floppy image with a fixed-position track map. |
+| `Xbox 360 disk layout` | — | Xbox 360 disc image layout. |
 | `Xen XVA` | `.xva` | NULL destination verifies every stored chunk, including keepalive/padding. |
 | `yaze ydsk` | `.dsk` | YAZE disk images exporting sectors from checked CP/M disk descriptors. |
 | `ZISO` | `.zso`, `.cso` | ZISO compressed ISO disc image using LZ4 blocks. |
@@ -800,47 +928,98 @@ the original snapshot.
 | `zx spectrum pzx` | `.pzx` | Spectrum PZX v1.0 tape images preserving framed pulse/data chunks. |
 | `zx spectrum tzx` | `.tzx` | Spectrum TZX v1.00-1.20 straight-line tape blocks without control flow. |
 
-## Filesystems and partitions (47)
+## Filesystems and partitions (110)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
+| `3DO Opera filesystem` | — | 3DO Interactive Multiplayer Opera CD-ROM filesystem. |
 | `Acorn ADFS` | `.adf` | Acorn ADFS S/M/L filesystem with contiguous file allocation. |
 | `Acorn DFS` | `.ssd`, `.dsd` | Acorn DFS filesystem with supported single- and double-sided geometries. |
+| `Acorn Linux / RISCiX partitions` | — | Acorn RISC iX partition layout on disk. |
+| `ACT Apricot partitions` | — | ACT Apricot PC partition layout. |
+| `Amiga Professional File System` | — | Professional File System (PFS/AFS) layout used on Amiga volumes. |
 | `Amiga Rigid Disk Block (RDB) hard disk` | `.hdf` | Amiga hard disk containing linked partition and filesystem-handler records. |
+| `Amiga Smart File System` | — | Amiga Smart File System (SFS) partition. |
+| `Android LP dynamic partition image` | `.img` | Android Logical Partition (super) dynamic partition metadata image. |
 | `AODOS` | `.img` | AO-DOS and MicroDOS filesystem images for Elektronika BK machines. |
 | `APFS` | — | Apple File System (APFS) container. |
 | `Apple DOS 3.2` | `.d13` | Apple DOS 3.2 filesystem with 13-sector disk ordering. |
 | `Apple DOS 3.3 32-sector` | `.do` | Apple DOS 3.3 filesystem using a 32-sector track layout. |
 | `Apple DOS3.3` | `.do`, `.po` | Apple DOS 3.3 filesystem using DOS or ProDOS sector ordering. |
+| `Apple Lisa filesystem` | — | Apple Lisa Office System disk filesystem. |
+| `Apple MicroDrive partition map` | — | Partition map used by the Apple II MicroDrive/Turbo IDE interface. |
 | `Apple Partition Map` | `.img` | Apple partition tables describing bounded partition regions within disk images. |
 | `Apple Pascal` | `.po`, `.dsk` | Apple II UCSD Pascal filesystem. |
+| `Atari AHDI / ICD Pro partitions` | — | Atari ST hard-disk partition scheme (AHDI / ICD Pro). |
 | `Atari DOS 2.x filesystem` | `.atr` | Atari DOS 2.x filesystem with supported floppy geometries. |
+| `AtheOS filesystem` | — | AtheOS/Syllable native filesystem. |
+| `BeOS filesystem` | — | Be File System (BFS) journaled volume used by BeOS and Haiku. |
+| `BSD disklabel` | — | BSD on-disk partition label describing slices and geometry. |
 | `BSD UFS1` | `.img` | NULL destination verifies all stored bytes; sparse holes need no reads. |
 | `Btrfs` | — | "_BHRfS_M" read as a little-endian 64-bit value. |
+| `CD-i Green Book filesystem` | — | Philips CD-i Green Book disc filesystem. |
+| `Coherent UNIX filesystem` | — | Coherent UNIX filesystem. |
 | `CP/M` | `.img` | CP/M filesystem with explicit disk geometry and sector-order presets. |
 | `CRAMFS` | `.cramfs` | Superblock flag bits, as defined by include/uapi/linux/cramfs_fs.h. |
 | `CSIDOS` | `.img` | CSI-DOS floppy images for the Soviet Elektronika BK-0011M (.IMG/.BKD). |
+| `DEC disklabel` | — | DEC/ULTRIX disklabel partition table. |
+| `DEC Files-11 ODS-2` | — | DEC VMS Files-11 On-Disk Structure Level 2 filesystem. |
+| `DEC RT-11 filesystem` | — | Volume layout of Digital's RT-11 operating system. |
+| `DragonFly BSD64 disklabel` | — | DragonFly BSD 64-bit disklabel partition scheme. |
+| `ECMA-67 filesystem` | — | ECMA-67 volume and file structure for flexible disk cartridges. |
+| `Enigma Virtual Box filesystem` | — | Virtual filesystem of files embedded by the Enigma Virtual Box packer. |
 | `EROFS filesystem image` | `.img` | EROFS compressed read-only filesystem with directories and file data. |
 | `exFAT` | `.img` | Native, read-only exFAT volume listing and extraction. |
 | `ext2/3/4` | — | Linux ext2/ext3/ext4 volume exposing directories and file data. |
+| `F2FS` | — | Flash-Friendly File System for NAND flash storage. |
 | `FAT` | `.img` | Which of the three FAT variants a volume turned out to be. |
+| `FocusDrive partition map` | — | FocusDrive partition map. |
+| `GFS2` | — | Red Hat Global File System 2 shared-disk filesystem. |
 | `GPT` | `.img` | GUID Partition Table reader (UEFI spec, chapter 5). |
+| `Gutenberg filesystem` | — | Disk filesystem of the Apple II Gutenberg word processor. |
+| `HAMMER filesystem` | — | DragonFly BSD HAMMER filesystem. |
 | `HFS+/HFSX` | `.img` | HFS+/HFSX filesystem with Unicode names and data/resource forks. |
+| `HP Logical Interchange Format` | `.lif` | HP Logical Interchange Format disk volume. |
+| `HPFS` | — | OS/2 High Performance File System. |
+| `HPOFS` | — | OS/2 High Performance Optical File System. |
+| `Human68k partitions` | — | Partition scheme of the Sharp X68000 Human68k system. |
 | `JFFS2` | `.jffs2` | JFFS2 - the journalling flash filesystem, version 2. |
 | `jffs2_old` | `.jffs2` | JFFS2 (old 0x1984 node magic) journalling flash filesystem. |
+| `Linux JFS` | — | IBM JFS journaled filesystem for Linux. |
+| `Linux MD RAID` | — | Linux MD software RAID array metadata. |
+| `Locus filesystem` | — | LOCUS distributed operating system filesystem. |
 | `LogFS` | — | LogFS log-structured flash filesystem identifier. |
+| `LVM2 physical volume` | — | Linux LVM2 physical volume metadata. |
 | `Macintosh HFS` | `.img` | Macintosh HFS volume exposing folders, data forks and resource forks. |
 | `Macintosh MFS` | `.img` | Macintosh MFS volume with file data and resource forks. |
+| `Macintosh TS partition map` | — | Macintosh partition map. |
 | `MBR` | `.img` | MBR (Master Boot Record) partition table. |
 | `Microware OS-9 RBF filesystem` | `.dsk` | Microware OS-9 RBF filesystem with declared disk geometry. |
 | `minix` | `.img` | MINIX filesystem (v1, v2, v3). |
+| `Minix subpartitions` | — | Minix-style subpartition table nested within a partition. |
+| `NEC PC-9800 partitions` | — | Partition table used on NEC PC-98 disks. |
+| `NeXT disklabel` | — | NeXTSTEP disklabel partition table. |
+| `NILFS2` | — | NILFS2 log-structured Linux filesystem. |
 | `NTFS` | — | NTFS volume archive reader (MFT walker, read-only). |
+| `Original Linux ext filesystem` | — | Original Linux Extended Filesystem (ext). |
+| `Pascal ProFile Manager` | — | Apple Pascal ProFile Manager volume format. |
+| `Plan 9 Fossil filesystem` | — | Fossil archival filesystem from Plan 9. |
+| `Plan 9 partitions` | — | Plan 9 from Bell Labs partition table. |
 | `prodos` | `.po`, `.dsk` | ProDOS or SOS disk volumes exposing supported filesystem members. |
+| `PSA diagnostic FAT image` | — | Dell PSA diagnostic partition FAT image. |
+| `QNX4 filesystem` | — | QNX4 filesystem. |
 | `QNX6` | — | QNX6 (QNX Neutrino "power-safe") filesystem. |
+| `ReFS` | — | Microsoft Resilient File System. |
+| `Reiser filesystem` | — | ReiserFS journaling filesystem. |
+| `Rio Karma partitions` | — | Partition layout of the Rio Karma portable media player. |
 | `ROMFS` | `.romfs` | romfs - the read-only Linux filesystem, also used as an initrd payload. |
 | `rsdos fs` | `.dsk` | RS-DOS disk filesystem with directory entries and granule allocation chains. |
+| `SGI EFS` | — | SGI Extent File System. |
+| `SGI volume header` | — | SGI disk volume header/label. |
+| `SolarOS filesystem` | — | SolarOS filesystem. |
 | `SquashFS` | `.squashfs` | SquashFS filesystem archive reader (v1..v4). |
 | `squashfs_sqlz` | `.squashfs` | SquashFS v2/v3 images carrying the vendor magic 'sqlz' / 'zlqs'. |
+| `SSI Apple RDOS` | — | SSI Apple RDOS disk format. |
 | `sufs` | `.img` | Solaris UFS1 filesystem with directories and file contents. |
 | `sunvtoc` | `.img` | Sun disk label / VTOC reader (SunOS and Solaris SPARC labels, Solaris x86 VTOC). |
 | `TI-99/4A DSK filesystem` | `.dsk` | TI-99/4A filesystem with supported single- and double-sided geometries. |
@@ -848,11 +1027,23 @@ the original snapshot.
 | `UBIFS` | `.ubifs` | UBIFS is the filesystem that normally lives inside a UBI volume. |
 | `UDF` | `.udf` | UDF (ECMA-167 / OSTA UDF) filesystem archive. |
 | `ufs2` | `.img` | UFS2 (FreeBSD / NetBSD FFSv2) filesystem. |
+| `UNICOS filesystem` | — | Cray UNICOS filesystem. |
+| `UNIX System V filesystem` | — | UNIX System V (s5fs) on-disk filesystem. |
+| `UNIX Version 7 filesystem` | — | Classic Seventh Edition UNIX filesystem. |
+| `UnixWare Boot File System` | — | UnixWare Boot File System (BFS). |
+| `Veritas VxFS` | — | Veritas VxFS extent filesystem. |
+| `VMware VMFS` | — | VMware Virtual Machine File System. |
+| `Windows Help internal filesystem` | `.hlp` | Internal filesystem of Windows Help (.hlp) files. |
 | `Xbox FATX filesystem` | — | Xbox FATX filesystem image with directories and file data. |
 | `xbox xdvdfs` | `.iso` | Xbox XDVDFS images exposing supported stored files from flat root directories. |
+| `Xenix filesystem` | — | Xenix on-disk filesystem. |
+| `XENIX partitions` | — | XENIX partition layout. |
+| `XFS` | — | SGI XFS journaled filesystem. |
+| `Xia filesystem` | — | Xia filesystem, an early Linux filesystem. |
 | `YAFFS` | `.yaffs` | YAFFS1 / YAFFS2 flash filesystem. |
+| `ZFS` | — | ZFS pooled storage filesystem. |
 
-## Firmware and hardware (49)
+## Firmware and hardware (53)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -860,6 +1051,7 @@ the original snapshot.
 | `android dtbo` | `.dtbo`, `.img` | Android DTBO version-zero tables containing stored device-tree overlay entries. |
 | `android vbmeta` | `.img` | Android Verified Boot metadata exposing authentication fields and descriptors without verification. |
 | `android vendor boot` | `.img` | Android vendor boot versions three or four containers exposing firmware components. |
+| `Apple C4000 GNS1 baseband firmware` | — | Apple baseband firmware with GNS1 header. |
 | `Arcadyan obfuscated LZMA` | `.bin` | Offset of the four signature bytes inside the obfuscated image. |
 | `AUTEL` | `.bin` | The obfuscation table repeats every this many payload bytes. |
 | `BIN firmware header` | `.bin` | U2ND BINHDR firmware wrapper containing embedded image data. |
@@ -882,12 +1074,14 @@ the original snapshot.
 | `eCos kernel` | `.bin` | eCos MIPS kernel image, found by its exception handler. |
 | `espressif image` | `.bin` | ESP32 firmware images validating segments and XOR checksums without execution. |
 | `htc_nbh_rom_image` | `.nbh` | HTC NBH (signed ROM update). |
+| `HxC logic-analyzer import profile` | — | HxC floppy emulator import profile for logic-analyzer captures. |
 | `Intel HEX image` | `.hex`, `.ihex` | Intel HEX records encoding addressed firmware bytes and checksums. |
 | `JBOOT` | `.bin` | JBOOT firmware headers: SCH2, STAG and ARM. |
 | `jedec fuse` | `.jed` | JEDEC fuse streams exporting decoded fuse bits and checked checksums. |
 | `Matter OTA image` | `.ota` | Matter OTA software image container. |
 | `Motorola S-record` | `.srec` | Motorola S-record (SREC) text image. |
 | `PACKIMG` | `.bin` | PACKIMG is the thinnest wrapper of the five router containers handled here. |
+| `PC BIOS firmware` | — | PC system BIOS firmware image. |
 | `pchrom` | `.rom` | PC firmware images exposing validated Intel flash descriptor regions. |
 | `QNAP NAS firmware` | `.img` | QNAP NAS (QTS) firmware image. |
 | `QNXBASE` | `.ifs` | QNX Neutrino boot image with a compressed image filesystem. |
@@ -900,29 +1094,39 @@ the original snapshot.
 | `U-Boot uImage` | `.uimg` | The legacy U-Boot image is a fixed 64-byte header followed by its payload. |
 | `UEFI capsule` | `.cap` | A capsule is the container the UEFI firmware update mechanism takes its payload in. |
 | `UEFI firmware volume` | `.fv` | A firmware volume is the container a PI-conformant platform stores its boot firmware in. |
+| `UEFI TE executable` | `.te` | UEFI Terse Executable firmware image. |
 | `uf2` | `.uf2` | UF2 firmware containers carrying addressed binary blocks and family metadata. |
 | `VxWorks symbol table` | `.bin` | VxWorks symbol table locator and enumerator. |
 | `Windows CE binary image` | `.bin` | Windows CE ROM image (.bin). |
 | `xiaomi_hdr1` | `.bin` | Xiaomi "HDR1" router firmware container. |
 | `xiaomi_hdr2` | `.bin` | Xiaomi "HDR2" router firmware container. |
 
-## Executables and bytecode (41)
+## Executables and bytecode (63)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
+| `AIX Extended COFF executable` | — | AIX extended XCOFF executable. |
 | `AMIGAHUNK` | — | Amiga executable containing hunk-structured code, data and relocation records. |
+| `AppleLink PE` | — | AppleLink Personal Edition executable format. |
 | `ATARIST` | `.prg`, `.tos`, `.ttp` | Atari ST GEMDOS executable with text, data and relocation information. |
+| `bFLT` | — | uClinux bFLT (Binary FLat) executable. |
+| `COFF object file` | `.obj`, `.o` | Common Object File Format object or executable. |
 | `COM` | `.com` | Load address of the image: the byte right after the 256-byte PSP. |
 | `CopyQMOverlay` | `.exe` | CopyQM DOS tool overlay containing Huffman-compressed help screens. |
 | `DEX` | `.dex` | Android Dalvik executable containing bytecode and typed data tables. |
 | `DOS16M` | `.exe` | DOS/16M and DOS/4G extender image readers. |
 | `DOS4G` | `.exe` | DOS/4G protected-mode executable structures for DOS applications. |
+| `DotNet` | `.exe`, `.dll` | .NET managed assembly using the CLI/CLR metadata format. |
 | `dotnet metadata` | `.pdb` | Standalone CLI metadata roots exposing encoded streams, including portable PDB metadata. |
 | `dxbc` | `.cso` | DirectX shader container exposing encoded bytecode and metadata chunks. |
+| `ELF` | `.elf` | Executable and Linkable Format object or executable. |
 | `ELF32` | `.elf`, `.o`, `.so` | 32-bit ELF executable, object and shared-library structures. |
 | `ELF64` | `.elf`, `.o`, `.so` | 64-bit ELF executable, object and shared-library structures. |
 | `erlang beam` | `.beam` | Erlang BEAM containers exposing validated uncompressed chunks and atom tables. |
+| `Executable overlay` | — | Appended overlay data trailing an executable image. |
+| `HP-UX System Object Model` | — | HP-UX SOM (System Object Model) executable/shared library for PA-RISC. |
 | `idtech qvm` | `.qvm` | Quake QVM version-one bytecode containers exposing code and initialized data. |
+| `Intel Relocatable Object Module Format` | `.obj` | Intel OMF relocatable object module. |
 | `java class` | `.class` | Java class files exposing validated constant pools, members and encoded attributes. |
 | `LE` | `.exe` | Linear Executable with object, page and relocation records. |
 | `linux btf` | `.btf` | Little-endian BTF1 type metadata exporting descriptors and string pools. |
@@ -932,9 +1136,11 @@ the original snapshot.
 | `llvm bitcode wrapper` | `.bc` | LLVM version-zero bitcode wrappers exposing the declared raw bitcode stream. |
 | `lua bytecode51` | `.luac` | Lua version-5.1 bytecode exposing checked little-endian prototypes without execution. |
 | `LX` | `.exe` | OS2 Linear Executable with page-based program structures. |
+| `Mach-O` | — | Mach object file format for Apple executables. |
 | `MACH-O32` | — | 32-bit Mach-O executable structures and load commands. |
 | `MACH-O64` | — | 64-bit Mach-O executable structures and load commands. |
 | `MACHOFAT` | — | Universal Mach-O binary containing multiple executable architecture slices. |
+| `MenuetOS executable` | — | Flat executable format of the MenuetOS operating system. |
 | `MINIDUMP` | `.dmp` | Windows crash dump containing a directory of stored diagnostic streams. |
 | `MSDOS` | `.exe` | MS-DOS MZ executable with a DOS program header. |
 | `mub` | — | Mach-O universal binary containing multiple architecture slices. |
@@ -942,17 +1148,28 @@ the original snapshot.
 | `nintendo 3dsx` | `.3dsx` | Nintendo 3DSX version-zero executables exposing encoded sections and relocation tables. |
 | `nintendo bfsha` | `.bfsha` | Wii U FSHA version-two archives exposing stored vertex and pixel shader programs. |
 | `nintendo dol` | `.dol` | Nintendo DOL executables exposing stored text, data and declared BSS metadata. |
+| `Nintendo Switch NRO executable` | `.nro` | Nintendo Switch NRO homebrew executable. |
+| `Nintendo Switch NSO executable` | `.nso` | Nintendo Switch NSO executable. |
+| `Nintendo Wii REL relocatable module` | `.rel` | Nintendo Wii REL relocatable code module. |
+| `PE` | `.exe`, `.dll` | Portable Executable format for Windows binaries. |
+| `PE RAWFILE resource container` | — | RAWFILE resource container embedded in a PE image. |
 | `PE32` | `.exe`, `.dll`, `.sys` | 32-bit Windows Portable Executable headers, sections and resources. |
 | `PE64` | `.exe`, `.dll`, `.sys` | 64-bit Windows Portable Executable headers, sections and resources. |
+| `PEF` | — | Preferred Executable Format for classic Mac OS PowerPC. |
+| `PKLITE compressed DOS executable` | `.exe` | DOS executable compressed with PKLITE. |
+| `Plan 9 executable` | — | Plan 9 a.out executable. |
+| `Python bytecode` | `.pyc` | Compiled Python bytecode module. |
+| `QNX Load Module Format executable` | — | QNX Load Module Format (LMF) executable. |
 | `sony psx exe` | `.exe` | PlayStation executables exposing sector-aligned stored code and data sections. |
 | `spirv` | `.spv` | SPIR-V shader modules exposing framed encoded instructions without semantic execution. |
 | `SSM` | `.ssm` | Pegasus/Accusoft PICTools opcode module and stored components. |
+| `UPX packed executable` | `.exe` | Executable packed with UPX. |
 | `vtech vz` | `.vz` | VTech VZF0/VZF1 program snapshots containing BASIC or machine-code payloads. |
 | `wasm` | `.wasm` | WebAssembly core version-one modules exposing framed encoded sections without execution. |
 | `Xamarin compressed assembly (XALZ)` | `.dll` | Xamarin Android assembly wrapped in an LZ4-compressed XALZ container. |
 | `xbox xbe` | `.xbe` | Original Xbox executable containers exposing stored raw code and data sections. |
 
-## Images and graphics (173)
+## Images and graphics (180)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -980,6 +1197,7 @@ the original snapshot.
 | `cal3d skeleton` | `.csf` | Cal3D CSF700 skeletons containing checked reciprocal bone hierarchies and transforms. |
 | `cineon` | `.cin` | Cineon images exposing film image metadata and stored pixel components. |
 | `collada dae` | `.dae` | COLLADA1.4.1 static geometry/scenes with checked indexed triangles and local references. |
+| `Compressed BeOS boot image` | — | Compressed BeOS boot image. |
 | `dds` | `.dds` | DDS texture containers preserving supported encoded surfaces and mip levels. |
 | `dec sixel` | `.six`, `.sixel` | DEC SIXEL RGB images with bounded commands and decoded rasters. |
 | `directx x` | `.x` | DirectX X text0303 meshes with checked materials and skin-weight records. |
@@ -1020,6 +1238,7 @@ the original snapshot.
 | `idtech md5anim` | `.md5anim` | MD5Version10 skeletal animation text with complete hierarchy and frame grammar. |
 | `idtech mdl` | `.mdl` | Quake MDL version-six models supporting single skins and animation frames. |
 | `iff ilbm` | `.ilbm` | IFF ILBM images preserving validated encoded bitmap chunks and palette data. |
+| `Image` | — | Generic raster image container. |
 | `imagemagick miff` | `.miff` | Uncompressed MIFF1.0 direct-color images with checked descriptors and raster rows. |
 | `imagemagick mvg` | `.mvg` | ImageMagick MVG drawing subset with bounded shapes and SVG path commands. |
 | `iridas cube lut` | `.cube` | IRIDAS CUBE 1D/3D color tables with finite domains and samples. |
@@ -1034,6 +1253,7 @@ the original snapshot.
 | `lightwave lwo2` | `.lwo` | LightWave LWO2 single-layer meshes preserving checked polygon and tag components. |
 | `lightwave mdd` | `.mdd` | LightWave MDD vertex caches exposing validated stored frame times and coordinates. |
 | `lightwave scene` | `.lws` | LightWave LWSC2 scenes exporting typed settings and counted motion channels. |
+| `LiveMaker GAL layered image` | `.gal` | LiveMaker GAL layered image. |
 | `lut cinespace csp` | `.csp` | Cinespace CSP100 lookup tables with pre-LUT curves and finite samples. |
 | `lut spi1d` | `.spi1d` | SPI1D v1 lookup curves with finite domains and counted samples. |
 | `lut spi3d` | `.spi3d` | SPI3D1 RGB lookup tables containing complete ordered three-axis grids. |
@@ -1060,6 +1280,7 @@ the original snapshot.
 | `nintendo j3d btk` | `.btk` | Nintendo J3D1 BTK1 animations exposing encoded texture-matrix animation components. |
 | `nintendo tpl` | `.tpl` | Nintendo TPL textures preserving encoded GX texture and palette components. |
 | `nokia ota bitmap` | `.otb` | Nokia OTA depth1 bitmaps with checked dimensions and packed rows. |
+| `NVP image/configuration container` | `.nvp` | NVP image/configuration container. |
 | `off mesh` | `.off` | ASCII OFF polygon meshes with bounded indexes and optional face colors. |
 | `ogre mesh` | `.mesh` | Ogre version-1.100 static meshes supporting position-only geometry and triangle indices. |
 | `ogre skeleton` | `.skeleton` | OGRE v1.10/v1.80 skeletons with checked bones, hierarchy, and animation chunks. |
@@ -1086,6 +1307,7 @@ the original snapshot.
 | `quake sprite` | `.spr` | Quake IDSP version-one sprites preserving indexed frames and group intervals. |
 | `qubicle qb` | `.qb` | Qubicle QB1.1 voxel matrices with stored or slice-RLE color arrays. |
 | `radiance hdr` | `.hdr`, `.pic` | Radiance HDR images preserving encoded RGBE pixel rows and descriptors. |
+| `RDFZ compressed image` | — | RDFZ compressed image file. |
 | `renderman rib` | `.rib` | RenderMan ASCII static commands with bounded geometry and balanced scopes. |
 | `risc_os_sprite` | — | RISC OS (Acorn) sprite file. |
 | `scanalytics iplab` | `.ipl` | Scanalytics IPLab100f image stacks with checked channel/Z/T sample planes. |
@@ -1096,6 +1318,7 @@ the original snapshot.
 | `sgi rgb` | `.rgb`, `.rgba`, `.sgi`, `.bw` | SGI RGB images preserving stored or RLE-encoded channels and descriptors. |
 | `sigma x3f` | `.x3f` | Sigma X3F images exposing validated directories and encoded image or metadata sections. |
 | `softimage pic` | `.pic` | Softimage PIC1.0/1.6 images preserving stored or RLE RGB/RGBA scanlines. |
+| `Sony TCJN image` | — | Sony TCJN image format. |
 | `sony tim` | `.tim` | PlayStation TIM version-zero images preserving encoded palettes and pixel data. |
 | `sony tim2` | `.tm2` | PlayStation 2 TIM2 images preserving bounded encoded picture and palette components. |
 | `spring s3o` | `.s3o` | Spring S3O version-zero models exposing bounded indexed triangle or quad pieces. |
@@ -1129,8 +1352,9 @@ the original snapshot.
 | `xfig` | `.fig` | XFig version-3.2 drawings supporting complete ellipse and arrow-free polyline objects. |
 | `xpm` | `.xpm` | XPM text images exposing validated color tables and indexed pixel rows. |
 | `xwd` | `.xwd` | X Window dump images exposing descriptors, colormaps and stored pixel bytes. |
+| `YU-RIS YCG image` | `.ycg` | YU-RIS engine YCG image. |
 
-## Audio and music (132)
+## Audio and music (137)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -1157,6 +1381,7 @@ the original snapshot.
 | `AP4` | `.ap4` | Hardware reading-pen container with indexed MPEG audio members. |
 | `asylum amf` | `.amf` | Asylum v1.0 eight-channel modules with unpacked patterns and PCM8 samples. |
 | `atari sap` | `.sap` | Atari SAP TYPE B music with bounded XEX load segments. |
+| `Audible AA audio` | `.aa` | Audible AA audiobook. |
 | `audio aac adts` | `.aac` | MPEG4 AAC-LC ADTS streams with unprotected single-block frames. |
 | `audio adx` | `.adx` | Unencrypted CRI ADX version-three streams preserving framed encoded ADPCM audio. |
 | `audio ast` | `.ast` | Nintendo AST streams supporting bounded big-endian PCM sixteen-bit audio blocks. |
@@ -1192,6 +1417,7 @@ the original snapshot.
 | `ken ksm` | `.ksm` | Ken Silverman KSM music with timestamp-sorted bit-packed note tables. |
 | `LEGO Racers ALP/TUN audio` | `.alp`, `.tun` | LEGO Racers ALP/TUN container preserving encoded IMA-ADPCM audio. |
 | `mad tracker` | `.mad` | MAD+ MadTracker modules with nine instruments and counted nine-channel patterns. |
+| `MDH music` | `.mdh` | MDH music module. |
 | `microsoft xsb` | `.xsb` | Microsoft XSB sound banks exposing bounded encoded cue and sound metadata. |
 | `microsoft xwb` | `.xwb` | Microsoft XWB wave banks exposing metadata and encoded sound entries. |
 | `midi` | `.mid`, `.midi` | MIDI files exposing track chunks and encoded musical event streams. |
@@ -1208,6 +1434,8 @@ the original snapshot.
 | `nintendo sdat` | `.sdat` | Nintendo SDAT v1 sound archives exporting encoded Nitro sound components. |
 | `ogg` | `.ogg`, `.oga`, `.ogv` | Ogg containers exposing checksum-validated encoded page bodies and packet framing. |
 | `Olympus DSS/DS2` | `.dss`, `.ds2` | Olympus DSS/DS2 voice container preserving encoded audio blocks. |
+| `Palladix MUS driver` | — | Palladix MUS music-driver module. |
+| `Palladix PMA music` | `.pma` | Palladix PMA music/module file. |
 | `Parsec PSM 2.00 music module` | `.pmm` | MTCVTS PSM 2.00 music module with MDH/PLX/SM8 components. |
 | `Portable Voice Format audio` | `.pvf` | Portable Voice Format container preserving framed audio sample data. |
 | `psid sid` | `.sid` | Single-SID PSID v1/v2 and RSID v2 sound programs. |
@@ -1221,6 +1449,7 @@ the original snapshot.
 | `sfark_compressed_soundfont` | `.sfArk` | sfArk version 2 compressed SoundFont sample-bank container. |
 | `SFPack` | `.sfpack` | Compressed SoundFont 2 container reconstructing one sample-bank file. |
 | `Shockwave Audio (SWA)` | `.swa` | Shockwave Audio container preserving original encoded audio payloads. |
+| `SM8 PCM audio` | `.sm8` | SM8 8-bit PCM audio. |
 | `snes spc` | `.spc` | SPC v0.30 sound snapshots with RAM, DSP, and optional xid6 metadata. |
 | `softstar rix` | `.rix` | Softstar RIX music containing OPL instruments and framed channel events. |
 | `sony psf` | `.psf` | PSF1 music wrappers preserving checksum-validated compressed program data and tags. |
@@ -1237,7 +1466,6 @@ the original snapshot.
 | `tracker dbm` | `.dbm` | DigiBooster Pro version-two modules exposing complete song, pattern and sample chunks. |
 | `tracker digi` | `.digi` | DIGI Booster modules preserving complete plain or packed patterns and samples. |
 | `tracker dmf` | `.dmf` | X-Tracker DMF version-eight modules exposing encoded pattern and sample chunks. |
-| `tracker dsm` | `.liq` | Liquid Tracker LIQ modules preserving encoded patterns; legacy DSM catalog label. |
 | `tracker dtm` | `.dtm` | Digital Tracker modules exporting original Protracker/2.04 pattern and sample chunks. |
 | `tracker dtt` | `.dtt` | DesktopTracker DskT modules preserving packed events and VIDC samples. |
 | `tracker emod` | `.emod` | Quadra Composer EMOD version-one modules exposing complete pattern and sample chunks. |
@@ -1246,6 +1474,7 @@ the original snapshot.
 | `tracker gdm` | `.gdm` | General Digital Music version-one modules exposing bounded patterns and sample components. |
 | `tracker imf` | `.imf` | Imago Orpheus IMF version-one modules exposing checked instrument and sample components. |
 | `tracker it` | `.it` | Impulse Tracker sample-mode modules preserving packed patterns and uncompressed samples. |
+| `tracker liquid` | `.liq` | Liquid Tracker module. |
 | `tracker mdl` | `.mdl` | DigiTrakker MDL version-one modules preserving validated typed pattern and sample chunks. |
 | `tracker med` | `.med` | OctaMED MMD0 or MMD1 modules supporting one song and stored mono samples. |
 | `tracker megatracker` | `.mgt` | Megatracker1.1 song tables with checked packed tracks and PCM8 samples. |
@@ -1267,11 +1496,12 @@ the original snapshot.
 | `yamaha ym` | `.ym` | Uncompressed YM5/YM6 music logs with register data and digidrums. |
 | `zx ayemul` | `.ay` | ZXAYEMUL v0-v2 sound containers exporting referenced Z80 memory blocks. |
 
-## Video and multimedia (20)
+## Video and multimedia (22)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
 | `Adobe Director CXT` | `.cxt` | Adobe Director container exposing stored cast and sound chunks. |
+| `ASF / Windows Media` | `.asf`, `.wmv`, `.wma` | Advanced Systems Format container for Windows Media. |
 | `autodesk flic` | `.fli`, `.flc` | Autodesk FLI/FLC 8-bit indexed animations exporting encoded frames. |
 | `cri usm` | `.usm` | CRI USM containers preserving framed encoded audio and video chunk payloads. |
 | `flash video flv` | `.flv` | Classic FLV version-one containers preserving framed encoded audio and video packets. |
@@ -1288,11 +1518,12 @@ the original snapshot.
 | `rad smacker` | `.smk` | Smacker2/4 containers exporting encoded trees and audio/video frame packets. |
 | `realmedia rm` | `.rm` | RealMedia v0 containers exporting typed metadata and encoded packets. |
 | `riff` | `.riff`, `.avi`, `.wav` | RIFF containers exposing bounded chunks and encoded multimedia payloads. |
+| `ScummVM DXA video` | `.dxa` | DXA video format used by ScummVM. |
 | `sony pamf` | `.pamf` | Sony PAMF containers exposing metadata and encoded multimedia stream bytes. |
 | `swf` | `.swf` | Flash movie container exposing embedded encoded media and binary resources. |
 | `westwood vqa` | `.vqa` | Westwood VQA v1/v2 containers exporting indexed encoded frame chunks. |
 
-## Documents and compound files (21)
+## Documents and compound files (23)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -1305,6 +1536,8 @@ the original snapshot.
 | `hxs` | `.hxs` | Microsoft Help 2 (.HxS) / Microsoft Reader (.lit) "ITOLITLS" storage. |
 | `IVT` | `.ivt` | MediaView title with indexed stored or MSZIP-compressed internal files. |
 | `Microsoft CHM` | `.chm` | Compiled HTML Help container holding directory entries and compressed resources. |
+| `Microsoft Reader LIT` | `.lit` | Microsoft Reader LIT e-book. |
+| `Natata eBook` | `.exe` | Natata eBook compiled document. |
 | `NoteTab` | `.clb`, `.otl`, `.clh` | NoteTab (Fookes Software) Clipbook Library / Outline document (.clb / .otl / .clh). |
 | `openzim` | `.zim` | ZIM5/6 offline article archives with stored, XZ, or Zstandard clusters. |
 | `outlook_express_dbx_mailbox` | `.dbx` | Outlook Express 5/6 DBX message store. |
@@ -1318,7 +1551,7 @@ the original snapshot.
 | `The Bat! MSB` | `.msb` | The Bat MSB mailbox containing individual message records. |
 | `TNEF` | `.dat` | Microsoft Transport Neutral Encapsulation Format (winmail.dat). |
 
-## Databases and storage (24)
+## Databases and storage (27)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -1327,9 +1560,11 @@ the original snapshot.
 | `apache parquet` | `.parquet` | Apache Parquet files exposing validated metadata and encoded columnar data pages. |
 | `btrfs_stream` | — | Btrfs send stream containing serialized filesystem change commands. |
 | `cdb database` | `.cdb` | DJB CDB databases containing checked hashed key/value records. |
+| `Chromium DataPack` | `.pak` | Chromium resource DataPack. |
 | `dbase dbf` | `.dbf` | dBASE databases exposing field descriptors and stored fixed-length record bytes. |
 | `gdbm dump` | — | GDBM1.1 ASCII dumps decoding complete base64 key/value records. |
 | `GIT OBJECT` | — | Git loose object with a zlib-compressed type, size and payload. |
+| `GLib GResource bundle` | `.gresource` | GLib GResource compiled resource bundle. |
 | `hadoop sequencefile` | `.seq` | Uncompressed Hadoop SequenceFile6 records exporting serialized keys and values. |
 | `kafka record batch` | — | Kafka magic2 uncompressed batches exporting keys, values, and record headers. |
 | `leveldb log` | `.log` | LevelDB FULL WAL records containing checked WriteBatch operations and CRC32C. |
@@ -1346,8 +1581,9 @@ the original snapshot.
 | `sqlite3` | `.sqlite`, `.sqlite3`, `.db` | SQLite databases exposing validated header and complete raw database pages. |
 | `windows evtx` | `.evtx` | EVTX3.1 event logs exporting checksum-checked encoded BinXML records. |
 | `windows registry hive` | `.hive` | Closed REGF1.2-1.6 registry hives exporting allocated cells without transaction replay. |
+| `Windows thumbnail cache` | `.db` | Windows Explorer thumbnail cache database. |
 
-## Structured data and serialization (38)
+## Structured data and serialization (39)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
@@ -1359,6 +1595,7 @@ the original snapshot.
 | `capnproto message` | — | Unpacked single-segment Cap'n Proto messages with checked near-pointer graphs. |
 | `cbor` | `.cbor` | Self-described CBOR definite map/array roots exporting encoded entries. |
 | `cri utf` | `.utf` | CRI UTF tables exposing supported scalar, string and binary-reference values. |
+| `DER definite-length envelope` | `.der` | DER-encoded ASN.1 structure with definite-length framing. |
 | `erlang external term` | `.etf` | Erlang External Term131 stored values without compressed or function terms. |
 | `ethereum rlp` | — | Canonical Ethereum RLP long root lists preserving typed framing and leaves. |
 | `java serialization` | `.ser` | Java serialization protocol5 strings and primitive/String arrays without instantiation. |
@@ -1600,11 +1837,58 @@ the original snapshot.
 | `wmo grib` | `.grib`, `.grb`, `.grib2` | Single-field GRIB2 messages exporting encoded sections without meteorological field decoding. |
 | `xcrysden xsf` | `.xsf` | XCrySDen molecular or periodic structures with optional force vectors. |
 
-## Other (1)
+## Other (48)
 
 | Format | Extension(s) | Description |
 | --- | --- | --- |
+| `AMPLUS` | — | AMPLUS archive. |
+| `Atari LARC PFX` | — | Atari LARC PFX archive. |
+| `Atari stored wrapper` | — | Atari stored (uncompressed) archive wrapper. |
+| `atari stt` | `.stt` | Atari STT disk image. |
+| `atari stw` | — | Atari STW file. |
+| `Audials CMP resources` | — | Audials CMP resource container. |
 | `BINARY` | — | Unclassified raw data. |
+| `Bruns encrypted media` | — | Bruns encrypted media container. |
+| `casio fzf` | `.fzf` | Casio FZF data file. |
+| `CGC` | — | CGC container format. |
+| `COMPDISK` | — | COMPDISK compressed disk container. |
+| `EID` | — | EID container. |
+| `emulatorii eii` | `.eii` | EmulatorII EII disk image. |
+| `ensoniq ede` | — | Ensoniq EDE file. |
+| `EVD map images` | — | EVD map image data. |
+| `fei` | — | fei format file. |
+| `GNU gettext message catalog` | `.mo`, `.po` | GNU gettext translation message catalog. |
+| `hxc afi` | `.afi` | HxC AFI floppy image. |
+| `Instalit data streams` | — | Instalit installer data streams. |
+| `LHF` | — | LHF archive/container format. |
+| `LHWARP` | — | LHWARP-compressed Amiga disk archive. |
+| `MediaMonkey MSKN v1 skin` | — | MediaMonkey MSKN version 1 skin package. |
+| `MediaMonkey MSKN v2 skin` | — | MediaMonkey MSKN version 2 skin package. |
+| `MediaMonkey MSKN v3 skin` | — | MediaMonkey MSKN version 3 skin package. |
+| `Numbered split file` | `.001` | Numbered split-volume file (.001, .002, ...). |
+| `OSL2000 compressed resources` | — | OSL2000 boot manager compressed resources. |
+| `Palladix SND driver` | — | Palladix SND sound driver container. |
+| `Parsec DMA driver` | — | Parsec DMA driver image. |
+| `Parsec DTC driver` | — | Parsec DTC driver file. |
+| `Pebble application` | `.pbw` | Pebble smartwatch application package. |
+| `PSC transformed ZIP` | — | PSC-transformed ZIP archive. |
+| `Qt compiled message catalog` | `.qm` | Qt compiled translation catalog. |
+| `QUAD` | — | QUAD compressed archive. |
+| `RPRJ` | — | RPRJ format. |
+| `S_OMNI` | — | S_OMNI archive. |
+| `SAVAGE` | — | SAVAGE container format. |
+| `sdu` | `.sdu` | SDU disk image. |
+| `Shell-prefixed Tcl Starkit` | `.kit` | Tcl Starkit with a shell-script prefix. |
+| `SHRINK_CDAF` | — | SHRINK CDAF compressed data. |
+| `SPACK` | — | SPACK archive/package container. |
+| `svd` | — | SVD format. |
+| `Text` | `.txt` | Plain text file. |
+| `UTAGE encrypted media` | — | UTAGE engine encrypted media file. |
+| `WARP` | — | WARP-compressed disk archive. |
+| `Windows 64-bit kernel crash dump` | `.dmp` | Windows 64-bit kernel crash dump. |
+| `Windows XTA cache` | — | Windows XTA translation cache. |
+| `Zoot v1 notes` | — | Zoot version 1 notes data file. |
+| `ZXML compressed XML` | — | ZXML compressed XML document. |
 
 ## Previously documented HxC readers (25)
 
