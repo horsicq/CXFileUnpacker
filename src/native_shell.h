@@ -21,7 +21,9 @@ typedef enum xfu_shell_action {
     XFU_SHELL_UP,
     XFU_SHELL_OPTIONS,
     XFU_SHELL_EXTRACT_SELECTED,
-    XFU_SHELL_FORMATS
+    XFU_SHELL_FORMATS,
+    /* Not a menu command: a further dropped file, opened in another window. */
+    XFU_SHELL_OPEN_NEW_WINDOW
 } xfu_shell_action;
 typedef struct xfu_shell_button {
     xxwidgets_widget *widget;

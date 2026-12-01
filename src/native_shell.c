@@ -220,15 +220,21 @@ static LRESULT CALLBACK shell_proc(HWND window, UINT message, WPARAM wp, LPARAM 
     }
     if (message == WM_DROPFILES) {
         HDROP drop = (HDROP)wp;
-        UINT length = DragQueryFileW(drop, 0, NULL, 0);
-        wchar_t *wide = (wchar_t *)malloc(((size_t)length + 1) * sizeof(*wide));
-        if (wide && DragQueryFileW(drop, 0, wide, length + 1)) {
-            int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, NULL, 0, NULL, NULL);
-            char *path = bytes > 0 ? (char *)malloc((size_t)bytes) : NULL;
-            if (path && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, path, bytes, NULL, NULL)) shell->callback(shell->user, XFU_SHELL_OPEN_PATH, path);
-            free(path);
+        UINT count = DragQueryFileW(drop, 0xFFFFFFFF, NULL, 0), index;
+        /* The first file opens here; each further one in a new window. */
+        if (count > 64) count = 64;
+        for (index = 0; index < count; ++index) {
+            UINT length = DragQueryFileW(drop, index, NULL, 0);
+            wchar_t *wide = (wchar_t *)malloc(((size_t)length + 1) * sizeof(*wide));
+            if (wide && DragQueryFileW(drop, index, wide, length + 1)) {
+                int bytes = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, NULL, 0, NULL, NULL);
+                char *path = bytes > 0 ? (char *)malloc((size_t)bytes) : NULL;
+                if (path && WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, wide, -1, path, bytes, NULL, NULL))
+                    shell->callback(shell->user, index ? XFU_SHELL_OPEN_NEW_WINDOW : XFU_SHELL_OPEN_PATH, path);
+                free(path);
+            }
+            free(wide);
         }
-        free(wide);
         DragFinish(drop);
         return 0;
     }

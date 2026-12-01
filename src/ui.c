@@ -2262,6 +2262,60 @@ void xfu_ui_free_arguments(int argc, char **argv)
     free(argv);
 }
 
+/* The window holds one archive, so each further file dropped on the program
+ * icon or the window opens in another instance: "<this exe>" -- "<path>". */
+static int open_in_new_window(const char *path)
+{
+    wchar_t *module, *wide = NULL, *command = NULL;
+    size_t at = 0, slashes = 0, i, module_length, path_length;
+    STARTUPINFOW startup;
+    PROCESS_INFORMATION process;
+    int length, okay = 0;
+    DWORD got;
+    module = (wchar_t *)malloc(32768 * sizeof(*module));
+    if (!module) return 0;
+    got = GetModuleFileNameW(NULL, module, 32768);
+    if (!got || got >= 32768) goto done;
+    length = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+    if (length <= 1) goto done;
+    wide = (wchar_t *)malloc((size_t)length * sizeof(*wide));
+    if (!wide || !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, length)) goto done;
+    module_length = wcslen(module);
+    path_length = wcslen(wide);
+    command = (wchar_t *)malloc((module_length + 2 * path_length + 16) * sizeof(*command));
+    if (!command) goto done;
+    command[at++] = L'"';
+    memcpy(command + at, module, module_length * sizeof(*command));
+    at += module_length;
+    memcpy(command + at, L"\" -- \"", 6 * sizeof(*command));
+    at += 6;
+    /* CommandLineToArgvW quoting: backslashes double only before a quote. */
+    for (i = 0; i < path_length; ++i) {
+        if (wide[i] == L'\\') ++slashes;
+        else {
+            if (wide[i] == L'"')
+                for (++slashes; slashes; --slashes) command[at++] = L'\\';
+            slashes = 0;
+        }
+        command[at++] = wide[i];
+    }
+    for (; slashes; --slashes) command[at++] = L'\\';
+    command[at++] = L'"';
+    command[at] = 0;
+    memset(&startup, 0, sizeof(startup));
+    startup.cb = sizeof(startup);
+    if (CreateProcessW(module, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) {
+        CloseHandle(process.hThread);
+        CloseHandle(process.hProcess);
+        okay = 1;
+    }
+done:
+    free(command);
+    free(wide);
+    free(module);
+    return okay;
+}
+
 static int browse_file(ui_state *ui, xxwidgets_widget *target)
 {
     wchar_t path[32768] = L"";
@@ -2397,11 +2451,13 @@ static void native_information(ui_state *ui)
 static void native_action(void *user, xfu_shell_action action, const char *path)
 {
     ui_state *ui = (ui_state *)user;
-    if (action == XFU_SHELL_OPEN_PATH) {
-        if (!ui->job && !ui->closing && path) {
+    if (action == XFU_SHELL_OPEN_PATH || action == XFU_SHELL_OPEN_NEW_WINDOW) {
+        if (ui->closing || !path) return;
+        /* While a job runs, a dropped file opens in a window of its own. */
+        if (action == XFU_SHELL_OPEN_PATH && !ui->job && ui->pending_command == XFU_COMMAND_NONE) {
             xxwidgets_widget_set_text(ui->archive_path, path);
             ui->pending_command = XFU_COMMAND_LIST;
-        }
+        } else if (!open_in_new_window(path)) show_status(ui, "Cannot open the dropped file in a new window.");
     } else ui->pending_action = action;
 }
 
@@ -3260,6 +3316,7 @@ static const char ui_usage[] =
     "  l <archive>               List contents\n"
     "  t <archive>               Test archive contents in memory\n\n"
     "Without a command, an archive path opens its listing.\n"
+    "On Windows, XFileUnpacker opens further archive paths (files dropped on its icon) in new windows.\n"
     "-o<dir>: output directory for x (default: the current directory).\n"
     "--handle <name|id>: select an unpack handle in the Unpack list (default: Automatic).\n"
     "Names and XX_FILE_TYPE_* names are case-insensitive; IDs use the file-type enum.\n"
@@ -4181,6 +4238,9 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
     int i, have_archive = 0, have_command = 0, end_options = 0, have_handle = 0;
     xxfc_status_t settings_load_status;
 #ifdef _WIN32
+    /* Further archive paths (several files dropped on the program icon). */
+    const char *more_archives[64];
+    int more_count = 0;
     smoke_console console;
     memset(&console, 0, sizeof(console));
     console.input = console.output = INVALID_HANDLE_VALUE;
@@ -4275,6 +4335,13 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
             have_archive = 1;
             continue;
         }
+#ifdef _WIN32
+        if (backend == XXWIDGETS_BACKEND_NATIVE && !ui.smoke && !have_command) {
+            if (more_count < (int)(sizeof(more_archives) / sizeof(more_archives[0]))) more_archives[more_count] = argument;
+            ++more_count;
+            continue;
+        }
+#endif
         if (!ui.smoke) report(backend, "Unexpected argument. Use --help for usage.", 1);
         return 2;
     }
@@ -4286,6 +4353,12 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
         if (!ui.smoke) report(backend, "--handle requires an archive path.", 1);
         return 2;
     }
+#ifdef _WIN32
+    if (more_count && (have_command || have_handle || password)) {
+        report(backend, "Commands, --handle and -p take one archive path. Use --help for usage.", 1);
+        return 2;
+    }
+#endif
     /* The fields hold UTF-8 text; say so before the interface takes the
      * screen (the terminal edition's alternate screen would hide it). */
     if (archive && !utf8_text(archive)) {
@@ -4358,6 +4431,17 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
     }
     if (password) ui.password_manual = 1;
     if (settings_load_status != XXFC_OK) show_status(&ui, "Cannot load application settings. Using defaults.");
+#ifdef _WIN32
+    if (more_count) {
+        int opened = 0, limit = more_count < (int)(sizeof(more_archives) / sizeof(more_archives[0])) ? more_count : (int)(sizeof(more_archives) / sizeof(more_archives[0]));
+        for (i = 0; i < limit; ++i) opened += open_in_new_window(more_archives[i]);
+        if (opened != more_count) {
+            char message[96];
+            snprintf(message, sizeof(message), "Opened %d of %d further files in new windows.", opened, more_count);
+            show_status(&ui, message);
+        }
+    }
+#endif
 #ifdef _WIN32
     if (desktop_shell(&ui) && !install_native_shortcuts(&ui)) {
         ui.exit_code = 2;
