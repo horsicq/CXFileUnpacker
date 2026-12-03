@@ -156,6 +156,7 @@ include(cmake/native_container_formats.cmake)
 
 install(TARGETS XFileUnpacker RUNTIME DESTINATION bin)
 install(FILES README.md LICENSE DESTINATION share/doc/XFileUnpacker)
+install(FILES docs/INSTALLERS_AND_SFX.md DESTINATION share/doc/XFileUnpacker)
 install(FILES docs/ARCHIVE_FORMATS.md docs/PEAZIP_FORMATS.md docs/FREEARC_WRITER.md DESTINATION share/doc/XFileUnpacker)
 install(FILES docs/LEGACY_CODECS_NOTICE.md docs/SPLIT_FORMAT.md docs/SPECIALIZED_FORMATS.md DESTINATION share/doc/XFileUnpacker)
 include(CTest)

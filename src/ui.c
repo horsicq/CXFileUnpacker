@@ -53,6 +53,7 @@ typedef pthread_t ui_thread;
 #define UI_SETTING_ADVANCED "UI/Advanced"
 #define UI_SETTING_LOG "UI/OperationLog"
 #define UI_SETTING_FORCE "UI/Force"
+#define UI_SETTING_EXTRACT_BESIDE "UI/ExtractBesideArchive"
 
 typedef struct ui_job {
     xfu_request request;
@@ -844,6 +845,24 @@ static char *widget_text(xxwidgets_widget *widget)
     return result;
 }
 
+static void show_status(ui_state *ui, const char *message);
+
+/* Options > "Extract into <archive>.unp next to the archive": put that folder
+ * in the output field. Returns 1 when the setting is on and the field was set. */
+static int set_beside_output(ui_state *ui)
+{
+    char *archive, *target = NULL;
+    int done = 0;
+    if (!xxwidgets_settings_get_bool(ui->settings, UI_SETTING_EXTRACT_BESIDE, 1)) return 0;
+    archive = widget_text(ui->archive_path);
+    if (archive && archive[0]) target = xfu_output_beside_archive(archive);
+    if (target && xxwidgets_widget_set_text(ui->output_dir, target) == XXWIDGETS_OK) done = 1;
+    else show_status(ui, "Cannot derive the <archive>.unp folder from the archive path.");
+    free(target);
+    free(archive);
+    return done;
+}
+
 static void show_status(ui_state *ui, const char *message)
 {
     char *marked;
@@ -1222,11 +1241,13 @@ static void show_supported_types(ui_state *ui)
 
 static void show_options(ui_state *ui)
 {
-    const xxwidgets_setting_option options[] = {{"Advanced archive metadata", UI_SETTING_ADVANCED, 0}, {"Show operation log", UI_SETTING_LOG, 0}};
+    const xxwidgets_setting_option options[] = {{"Advanced archive metadata", UI_SETTING_ADVANCED, 0},
+                                                {"Extract into <archive>.unp next to the archive", UI_SETTING_EXTRACT_BESIDE, 1},
+                                                {"Show operation log", UI_SETTING_LOG, 0}};
     int accepted = 0;
     xxwidgets_status status;
     if (ui->job || ui->closing) return;
-    status = xxwidgets_settings_options_dialog(ui->window, "XFileUnpacker - Options", ui->settings, options, desktop_shell(ui) ? 2 : 1, &accepted);
+    status = xxwidgets_settings_options_dialog(ui->window, "XFileUnpacker - Options", ui->settings, options, desktop_shell(ui) ? 3 : 2, &accepted);
     if (status != XXWIDGETS_OK) {
         show_status(ui, "Cannot open or save Options.");
         return;
@@ -2340,16 +2361,52 @@ static int browse_file(ui_state *ui, xxwidgets_widget *target)
     return 0;
 }
 
-static int CALLBACK native_folder_callback(HWND dialog, UINT message, LPARAM parameter, LPARAM owner)
+typedef struct native_folder_start {
+    HWND owner;
+    const wchar_t *folder; /* preselected folder, or NULL */
+} native_folder_start;
+
+static int CALLBACK native_folder_callback(HWND dialog, UINT message, LPARAM parameter, LPARAM data)
 {
+    const native_folder_start *start = (const native_folder_start *)data;
     (void)parameter;
     if (message == BFFM_INITIALIZED) {
         RECT parent, bounds;
-        if (GetWindowRect((HWND)owner, &parent) && GetWindowRect(dialog, &bounds))
+        if (GetWindowRect(start->owner, &parent) && GetWindowRect(dialog, &bounds))
             SetWindowPos(dialog, NULL, parent.left + ((parent.right - parent.left) - (bounds.right - bounds.left)) / 2,
                          parent.top + ((parent.bottom - parent.top) - (bounds.bottom - bounds.top)) / 2, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+        /* Start beside the archive rather than at the Desktop root. */
+        if (start->folder) SendMessageW(dialog, BFFM_SETSELECTIONW, TRUE, (LPARAM)start->folder);
     }
     return 0;
+}
+
+/* The archive's folder as a wide string (caller frees), or NULL. */
+static wchar_t *archive_folder_wide(ui_state *ui)
+{
+    char *archive = widget_text(ui->archive_path);
+    wchar_t *wide = NULL;
+    int length = archive && archive[0] ? MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, archive, -1, NULL, 0) : 0;
+    if (length > 1) wide = (wchar_t *)malloc((size_t)length * sizeof(*wide));
+    if (wide && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, archive, -1, wide, length)) {
+        DWORD full = GetFullPathNameW(wide, 0, NULL, NULL);
+        wchar_t *absolute = full ? (wchar_t *)malloc((size_t)full * sizeof(*absolute)) : NULL;
+        wchar_t *cut;
+        if (absolute && GetFullPathNameW(wide, full, absolute, NULL) && (cut = wcsrchr(absolute, L'\\')) != NULL) {
+            cut[cut > absolute && cut[-1] == L':' ? 1 : 0] = 0;
+            free(wide);
+            wide = absolute;
+        } else {
+            free(absolute);
+            free(wide);
+            wide = NULL;
+        }
+    } else {
+        free(wide);
+        wide = NULL;
+    }
+    free(archive);
+    return wide;
 }
 
 static void native_extract_archive(ui_state *ui, int selected_only)
@@ -2357,18 +2414,29 @@ static void native_extract_archive(ui_state *ui, int selected_only)
     BROWSEINFOW dialog;
     wchar_t path[MAX_PATH];
     PIDLIST_ABSOLUTE selected;
-    HRESULT initialized = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    memset(&dialog, 0, sizeof(dialog));
-    dialog.hwndOwner = (HWND)xxwidgets_widget_native_handle(ui->window);
+    native_folder_start start;
+    HRESULT initialized;
     if (selected_only && !xxwidgets_archivebrowser_selection_count(ui->members)) {
         show_status(ui, "Select at least one member to extract.");
-        if (SUCCEEDED(initialized)) CoUninitialize();
         return;
     }
+    /* Options > "Extract into <archive>.unp next to the archive": no dialog. */
+    if (xxwidgets_settings_get_bool(ui->settings, UI_SETTING_EXTRACT_BESIDE, 1)) {
+        if (set_beside_output(ui)) {
+            ui->pending_extract_selected = selected_only;
+            ui->pending_command = XFU_COMMAND_EXTRACT;
+        }
+        return;
+    }
+    initialized = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    memset(&dialog, 0, sizeof(dialog));
+    dialog.hwndOwner = (HWND)xxwidgets_widget_native_handle(ui->window);
+    start.owner = dialog.hwndOwner;
+    start.folder = archive_folder_wide(ui);
     dialog.lpszTitle = selected_only ? L"Extract the selected files and folders to this folder:" : L"Extract the entire archive to this folder:";
     dialog.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     dialog.lpfn = native_folder_callback;
-    dialog.lParam = (LPARAM)dialog.hwndOwner;
+    dialog.lParam = (LPARAM)&start;
     selected = SHBrowseForFolderW(&dialog);
     if (selected) {
         if (SHGetPathFromIDListW(selected, path)) {
@@ -2382,6 +2450,7 @@ static void native_extract_archive(ui_state *ui, int selected_only)
         }
         CoTaskMemFree(selected);
     }
+    free((wchar_t *)start.folder);
     if (SUCCEEDED(initialized)) CoUninitialize();
 }
 
@@ -2901,7 +2970,9 @@ static void on_event(xxwidgets_app *app, const xxwidgets_event *event, void *use
         if (event->widget == ui->cancel) cancel_job(ui);
         else if (!ui->job && !ui->closing) {
             if (event->widget == ui->open) ui->pending_command = XFU_COMMAND_LIST;
-            else if (event->widget == ui->extract) ui->pending_command = XFU_COMMAND_EXTRACT;
+            else if (event->widget == ui->extract) {
+                if (!xxwidgets_settings_get_bool(ui->settings, UI_SETTING_EXTRACT_BESIDE, 1) || set_beside_output(ui)) ui->pending_command = XFU_COMMAND_EXTRACT;
+            }
             else if (event->widget == ui->test) ui->pending_command = XFU_COMMAND_TEST;
             else if (event->widget == ui->archive_browse) ui->browse_requested = 1;
             if (event->widget == ui->open || event->widget == ui->extract || event->widget == ui->test || event->widget == ui->archive_browse)

@@ -652,7 +652,7 @@ static void usage(FILE *out, const char *program)
             "Usage: %s <command> <archive> [arguments]\n"
             "\n"
             "Commands (7-Zip letters):\n"
-            "  x <archive> [-o<dir>]     Extract with full paths\n"
+            "  x <archive> [-o<dir>|--unp]  Extract with full paths\n"
             "  l <archive> [--advanced]  List contents and optional metadata\n"
             "  p <archive>              Retrieve verified embedded passwords\n"
             "  t <archive> [--verbose]  Test in memory; percentage or member results\n"
@@ -663,6 +663,7 @@ static void usage(FILE *out, const char *program)
             "  --json, -j  Write one JSON document to standard output\n"
             "  --xml, -x   Write one XML document to standard output\n"
             "  -o<dir>   Output directory for x (default: the current directory)\n"
+            "  --unp     For x: extract into <archive>.unp next to the archive\n"
             "  --force   For x: keep the readable part of a member whose stream is damaged\n"
             "  --advanced, -slt  Show all available metadata for each listed file\n"
             "  --verbose, -v  Show each member's OK/FAILED result for t\n"
@@ -1104,6 +1105,7 @@ static int run_cli_arguments(int argc, char **argv, output_format initial_output
 {
     xfu_request request = {0};
     const char **files = NULL;
+    char *beside_output = NULL; /* owned: --unp destination */
     bool literal_files = false;
     bool get_password = false;
     bool verbose_test = false;
@@ -1416,6 +1418,20 @@ static int run_cli_arguments(int argc, char **argv, output_format initial_output
                 goto cleanup;
             }
             request.output_dir = argv[i] + 2;
+        } else if (request.command == XFU_COMMAND_EXTRACT && !strcmp(argv[i], "--unp")) {
+            /* Beside the archive: <archive folder>/<archive name>.unp. */
+            if (request.output_dir) {
+                fprintf(stderr, "--unp: output directory specified more than once\n");
+                result = 2;
+                goto cleanup;
+            }
+            beside_output = xfu_output_beside_archive(request.archive_path);
+            if (!beside_output) {
+                fprintf(stderr, "--unp: cannot derive an output folder from the archive path\n");
+                result = 2;
+                goto cleanup;
+            }
+            request.output_dir = beside_output;
         } else {
             console_error_argument(argv[i][0] == '-' ? "unknown option: " : "unexpected argument: ", argv[i], "");
             result = 2;
@@ -1477,6 +1493,7 @@ cleanup:
         free(environment_password);
     }
     free(files);
+    free(beside_output);
     return result;
 }
 
