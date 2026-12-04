@@ -40,7 +40,7 @@ Useful options:
 
 - `-p<password>` or `--password-env=<name>`: supply a password.
 - `--unp`: on `x`, extract into `<archive>.unp` next to the archive
-  (`C:\in\setup.exe` -> `C:\in\setup.exe.unp`) instead of `-o<dir>`.
+  (`C:\in\setup.exe` -> `C:\in\setup.unp`) instead of `-o<dir>`.
 - `--force`: on `x`, keep the readable part of a member whose stream is
   damaged; the run still returns `1`.
 - `--json` or `--xml`: machine-readable output; each extracted member gets
@@ -68,7 +68,7 @@ on the command line. Browse the folders in the archive, then use **Extract**,
 **Extract only selected** or **Test**. Enter a password in the **Password** field
 when needed. **Advanced** shows all the metadata stored for each member.
 
-**Extract** extracts beside the archive (`setup.exe` -> `setup.exe.unp`) by
+**Extract** extracts beside the archive (`setup.exe` -> `setup.unp`) by
 default. Clear **Options > Extract into <archive>.unp next to the archive** to
 be asked for a folder instead; the dialog starts in the archive's folder.
 
