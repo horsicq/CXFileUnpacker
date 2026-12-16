@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise XDF/EBT listing, LZMA, checksums and SWF assembly with xfu.
+"""Exercise XDF/EBT filters, output paths, checksums and SWF assembly.
 
 Run: python tests/test_xdf_ebt.py path/to/xfu
 """
@@ -12,65 +12,137 @@ import tempfile
 import zlib
 
 
-def make_archive(bad_zlib=False):
-    swf_head = b"FWS\x09" + struct.pack("<I", 12) + b"HEAD"
-    page_body = b"PAGE DATA"
-    head = b"YBD" + bytes(37) + zlib.compress(swf_head)
-    page = bytes(32) + zlib.compress(page_body)
-    if bad_zlib:
-        page = page[:-1] + bytes([page[-1] ^ 1])
-    props = bytes.fromhex("5d00008000")
-    page_lzma = lzma.compress(page, format=lzma.FORMAT_RAW,
-                              filters=[{"id": lzma.FILTER_LZMA1, "dict_size": 0x800000,
-                                        "lc": 3, "lp": 0, "pb": 2}])
-    entries = [(b"1\\1.ebt", page, b"\x01" + props + page_lzma),
-               (b"1\\h.ebt", head, b"\xff" + head)]
+PROPS = bytes.fromhex("5d00008000")
+LZMA_FILTER = {"id": lzma.FILTER_LZMA1, "dict_size": 0x800000,
+               "lc": 3, "lp": 0, "pb": 2}
+SWF_HEAD = b"FWS\x09" + struct.pack("<I", 12) + b"HEAD"
+# These operands are changed by BCJ even when the file is an EBT fragment.
+BCJ_PREFIX = bytes(12) + b"\xe8\x10\0\0\0" + bytes(7) + b"\xe9\x20\0\0\0" + bytes(3)
+
+
+def pack_member(plain, method):
+    if method == 0xff:
+        return b"\xff" + plain
+    filters = ([{"id": lzma.FILTER_X86}] if method == 1 else []) + [LZMA_FILTER]
+    packed = lzma.compress(plain, format=lzma.FORMAT_RAW, filters=filters)
+    if method == 1 and plain.startswith(BCJ_PREFIX):
+        unfiltered = lzma.decompress(packed, format=lzma.FORMAT_RAW, filters=[LZMA_FILTER])
+        assert unfiltered != plain, "fixture does not exercise BCJ"
+    return bytes([method]) + PROPS + packed
+
+
+def make_archive(entries, bad_crc=False):
     header = bytearray(0x58)
     header[:8] = b"xdf5ebt\0"
     struct.pack_into("<I", header, 0x1f, len(entries))
     directory = bytearray()
     payload = bytearray()
-    for name, plain, stored in entries:
-        name += b"\0"
-        directory += struct.pack("<IIIIQ", 24 + len(name), len(stored), len(plain),
-                                 zlib.crc32(plain), 0) + name
-        payload += stored
-    expected = bytearray(swf_head + page_body + b"\x40\x00\x00\x00")
-    struct.pack_into("<I", expected, 4, len(expected))
-    return bytes(header + directory + bytes(4) + payload), bytes(expected), page, head
+    for i, (name, plain, method) in enumerate(entries):
+        packed = pack_member(plain, method)
+        name = name.encode() + b"\0"
+        crc = zlib.crc32(plain) ^ (1 if bad_crc and i == 0 else 0)
+        directory += struct.pack("<IIIIQ", 24 + len(name), len(packed), len(plain), crc, 0) + name
+        payload += packed
+    return bytes(header + directory + bytes(4) + payload)
 
 
 def run(exe, *args):
-    return subprocess.run([exe, *map(str, args)], capture_output=True, text=True)
+    return subprocess.run([exe, *map(str, args)], capture_output=True, text=True, timeout=30)
+
+
+def assert_success(result):
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def swf_bytes(body):
+    result = bytearray(SWF_HEAD + body + b"\x40\0\0\0")
+    struct.pack_into("<I", result, 4, len(result))
+    return bytes(result)
 
 
 def main():
     exe = str(pathlib.Path(sys.argv[1]).resolve())
-    blob, expected, page, head = make_archive()
+    head = b"YBD" + bytes(37) + zlib.compress(SWF_HEAD)
+    numbers = ("1", "12", "123", "1234", "10000", "12345678901234567890")
+    methods = (1, 0, 0xff, 1, 0, 1)
+    entries, expected = [], {}
+    for number, method in zip(numbers, methods):
+        body = b"PAGE-" + number.encode()
+        page = BCJ_PREFIX + zlib.compress(body)
+        entries.append(("1/" + number + ".ebt", page, method))
+        expected["ebt/" + number.zfill(4) + ".ebt"] = page
+        expected["swf/" + number.zfill(4) + ".swf"] = swf_bytes(body)
+    # Windows path separators and header appearing after its pages.
+    entries += [("1\\h.ebt", head, 0xff),
+                ("docSrc.xml", b"<doc>metadata</doc>", 0),
+                ("notes/non-numeric.ebt", BCJ_PREFIX, 0xff)]
+    expected.update({"ebt/h.ebt": head, "docSrc.xml": b"<doc>metadata</doc>",
+                     "notes/non-numeric.ebt": BCJ_PREFIX})
+    blob = make_archive(entries)
     with tempfile.TemporaryDirectory(prefix="xdf-ebt-") as temp:
         root = pathlib.Path(temp)
         source = root / "sample.xdf"
         source.write_bytes(blob)
         listing = run(exe, "l", source)
-        assert listing.returncode == 0 and "1.ebt" in listing.stdout and "1.swf" in listing.stdout, listing.stdout + listing.stderr
+        assert_success(listing)
+        for name in expected:
+            assert name in listing.stdout, listing.stdout
+        assert_success(run(exe, "t", source))
         output = root / "out"
-        extraction = run(exe, "x", source, "-o" + str(output))
-        assert extraction.returncode == 0, extraction.stdout + extraction.stderr
-        assert (output / "1" / "1.ebt").read_bytes() == page
-        assert (output / "1" / "h.ebt").read_bytes() == head
-        assert (output / "swf" / "1" / "1.swf").read_bytes() == expected
-        bad = bytearray(blob)
-        bad[0x58 + 12] ^= 1  # directory CRC, while the bytes remain intact
-        source.write_bytes(bad)
-        result = run(exe, "t", source)
-        assert result.returncode != 0, result.stdout + result.stderr
-        source.write_bytes(make_archive(bad_zlib=True)[0])
-        result = run(exe, "t", source)
-        assert result.returncode != 0, "bad inner zlib checksum accepted"
+        assert_success(run(exe, "x", source, "-o" + str(output)))
+        actual = {p.relative_to(output).as_posix(): p.read_bytes()
+                  for p in output.rglob("*") if p.is_file()}
+        assert actual == expected, (actual.keys(), expected.keys())
+        assert not (output / "1").exists()
+
+        source.write_bytes(make_archive(entries, bad_crc=True))
+        assert run(exe, "t", source).returncode != 0, "bad outer CRC accepted"
+        # Outer CRC remains valid, so only generated SWF decoding must fail.
+        damaged = bytearray(entries[0][1])
+        damaged[-1] ^= 1
+        source.write_bytes(make_archive([(entries[0][0], bytes(damaged), 1)] + entries[1:]))
+        assert run(exe, "t", source).returncode != 0, "bad inner zlib checksum accepted"
+        bad_output = root / "bad-inner"
+        assert run(exe, "x", source, "-o" + str(bad_output)).returncode != 0
+        assert (bad_output / "ebt/0001.ebt").read_bytes() == damaged
+        assert not (bad_output / "swf/0001.swf").exists()
         source.write_bytes(blob[:-1])
-        result = run(exe, "l", source)
-        assert result.returncode != 0, result.stdout + result.stderr
-    print("XDF/EBT synthetic tests passed")
+        assert run(exe, "l", source).returncode != 0, "truncated archive accepted"
+
+        # Different group namespaces must survive; padding must not overwrite
+        # either of two distinct numeric basenames that map to the same path.
+        page = entries[0][1]
+        collision = [("1/1.ebt", page, 1), ("1/0001.ebt", page, 0xff),
+                     ("1/h.ebt", head, 0xff)]
+        source.write_bytes(make_archive(collision))
+        assert_success(run(exe, "t", source))
+        output = root / "collision"
+        assert_success(run(exe, "x", source, "-o" + str(output)))
+        for name, plain, _ in collision:
+            assert (output / name).read_bytes() == plain
+        for number in ("1", "0001"):
+            assert (output / ("swf/1/" + number + ".swf")).read_bytes() == swf_bytes(b"PAGE-1")
+        grouped = [("2/7.ebt", page, 1), ("2/h.ebt", head, 0xff)]
+        source.write_bytes(make_archive(grouped))
+        assert_success(run(exe, "t", source))
+        output = root / "grouped"
+        assert_success(run(exe, "x", source, "-o" + str(output)))
+        assert (output / "ebt/2/0007.ebt").read_bytes() == page
+        assert (output / "ebt/2/h.ebt").read_bytes() == head
+        assert (output / "swf/2/0007.swf").read_bytes() == swf_bytes(b"PAGE-1")
+        conflicts = ["ebt", "swf/0001.swf"] + (["EBT/0001.EBT"] if sys.platform == "win32" else [])
+        for i, name in enumerate(conflicts):
+            source.write_bytes(make_archive([(entries[0][0], page, 1),
+                                            ("1/h.ebt", head, 0xff),
+                                            (name, b"original", 0xff),
+                                            ("ebt.txt", b"sibling", 0xff)]))
+            output = root / ("path-conflict-" + str(i))
+            assert_success(run(exe, "t", source))
+            assert_success(run(exe, "x", source, "-o" + str(output)))
+            assert (output / "1/1.ebt").read_bytes() == page
+            assert (output / name).read_bytes() == b"original"
+            assert (output / "ebt.txt").read_bytes() == b"sibling"
+    print("XDF/EBT regression tests passed")
 
 
 if __name__ == "__main__":

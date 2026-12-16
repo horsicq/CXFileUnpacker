@@ -230,6 +230,10 @@ if(BUILD_TESTING)
         add_test(NAME xfu_${_recovery_test} COMMAND xfu_${_recovery_test}_test)
     endforeach()
     if(Python3_Interpreter_FOUND)
+        add_test(NAME xfu_xdf_ebt
+            COMMAND "${Python3_EXECUTABLE}"
+                "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_xdf_ebt.py"
+                "$<TARGET_FILE:XFileUnpacker>")
         add_test(NAME xfu_encryption_notices_cli
             COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_encryption_notices.py"
