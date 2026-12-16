@@ -34,6 +34,11 @@ jobs:
         run: |
           version=$(head -n 1 release_version.txt)
           cpack --config build/CPackConfig.cmake -G ZIP -B release -D "CPACK_PACKAGE_FILE_NAME=xfileunpacker_ubuntu24_amd64_${version}"
+      - name: Test XDF reader inside Ubuntu package
+        working-directory: CXFileUnpacker
+        run: |
+          version=$(head -n 1 release_version.txt)
+          python3 tests/test_packaged_xdf.py "release/xfileunpacker_ubuntu24_amd64_${version}.zip"
       - name: Save Ubuntu package
         uses: actions/upload-artifact@v7
         with:
@@ -53,6 +58,13 @@ jobs:
         shell: cmd
         working-directory: CXFileUnpacker
         run: call packaging\Windows\build_portable_windows.cmd x64 win64
+      - name: Test XDF reader inside Windows package
+        shell: pwsh
+        working-directory: CXFileUnpacker
+        run: |
+          $version = (Get-Content -LiteralPath release_version.txt -TotalCount 1).Trim()
+          python tests/test_packaged_xdf.py "release/xfileunpacker_win64_portable_${version}.zip"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save Windows package
         uses: actions/upload-artifact@v7
         with:
