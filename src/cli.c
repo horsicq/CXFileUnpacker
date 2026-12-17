@@ -693,7 +693,7 @@ static void usage(FILE *out, const char *program)
             "  .tar.zst .tar.lz4 .zip .cpio .7z .gz .bz2 .xz .wim\n",
             shown ? shown : XFU_APPLICATION_NAME);
     fputs(
-        "  Additional creation: .ar .a .mtree .iso .shar .warc .xar .pax\n"
+        "  Additional creation: .ar .a .mtree .iso .shar .warc .xar .pax .nsp .pfs0 .nro\n"
         "  Compressed containers and raw .lz .lzma .lz4 .lzo .zst .Z .uue .b64.\n"
         "  xxfclib-only creation: .pea .arc and numbered split volumes (.001).\n"
         "  Windows SFX: explicit --format=freearc_sfx.\n"

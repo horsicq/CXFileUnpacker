@@ -46,6 +46,28 @@ def make_package():
     return bytes(archive), outputs
 
 
+def make_ps5_package():
+    origin = 0x20000
+    archive, expected = make_package()
+    metadata = changed(archive, 0x04, ">I", 0x00020001)
+    struct.pack_into(">QQQ", metadata, 0x410, 0x10000, 0x10000, 0)
+    struct.pack_into(">Q", metadata, 0x430, origin + len(metadata))
+    struct.pack_into(">2Q", metadata, 0x4B0, origin, len(metadata))
+    struct.pack_into(">I", metadata, TABLE + 2 * 0x20, 0x2000)
+    param = b'{"titleId":"PPSA12345"}'
+    struct.pack_into(">I", metadata, TABLE + 2 * 0x20 + 0x14, len(param))
+    metadata[PARAM_DATA:PARAM_DATA + len(param)] = param
+    expected.pop("0002-param.sfo")
+    expected["0002-param.json"] = param
+    expected["0000-metas.bin"] = bytes(metadata[TABLE:TABLE + 5 * 0x20])
+    fih = bytearray(origin)
+    struct.pack_into("<4s4B", fih, 0, b"\x7fFIH", 1, 0x80, 3, 0)
+    struct.pack_into("<2Q", fih, 0x10, 0x10000, 0x10000)
+    struct.pack_into("<Q", fih, 0x58, origin)
+    fih[0x10000:] = bytes([0xA5]) * 0x10000  # Opaque PFS bytes.
+    return bytes(fih + metadata), bytes(metadata), expected
+
+
 def main(executable):
     exe = str(pathlib.Path(executable).resolve())
     with tempfile.TemporaryDirectory(prefix="sony-ps4-pkg-") as directory:
@@ -54,6 +76,9 @@ def main(executable):
         check(exe, root, "metadata.pkg", archive, expected)
         check(exe, root, "zero-size-header.pkg", changed(archive, 0x430, ">Q", 0), expected)
         check(exe, root, "overlay.pkg", archive + b"overlay data", expected)
+        ps5, ps5_cnt, ps5_expected = make_ps5_package()
+        check(exe, root, "ps5-fih.pkg", ps5, ps5_expected)
+        check(exe, root, "ps5-cnt.pkg", ps5_cnt, ps5_expected)
 
         bad_name_offset = TABLE + 3 * 0x20 + 4
         for value in (16, 0xFFFFFFFF):
@@ -73,10 +98,14 @@ def main(executable):
             changed(archive, 0x430, ">Q", 0x1300),
             changed(archive, TABLE + 2 * 0x20 + 0x10, ">I", 0x500),
             changed(archive, TABLE + 2 * 0x20 + 0x14, ">I", 0xFFFFFFFF),
+            ps5[:-1],
+            changed(ps5, 0x58, "<Q", 0x10000),
+            changed(ps5, 0x58, "<Q", 0xFFFFFFFFFFFFFFFF),
+            changed(ps5, 0x20000 + 0x4B8, ">Q", 0x10),
         ):
             invalid.write_bytes(data)
             run(exe, "l", invalid, good=False)
-    print("Sony PS4 PKG primary record tests passed")
+    print("Sony PS4/PS5 PKG primary record tests passed")
 
 
 if __name__ == "__main__":

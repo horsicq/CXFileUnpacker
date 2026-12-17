@@ -230,6 +230,18 @@ if(BUILD_TESTING)
         add_test(NAME xfu_${_recovery_test} COMMAND xfu_${_recovery_test}_test)
     endforeach()
     if(Python3_Interpreter_FOUND)
+        foreach(_plugin_test IN ITEMS plugin_switch plugin_unityfs plugin_unity_assets plugin_stk plugin_unreal plugin_mds
+                                      plugin_nro_elf plugin_unity_dds plugin_unity_obj
+                                      sony_pup sony_ps4_pkg pyinstaller_writer pyinstaller_repack ps3_iso_writer exfat_timestamp bat_to_exe)
+            add_test(NAME xfu_${_plugin_test}
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_plugin_test}.py"
+                    "$<TARGET_FILE:XFileUnpacker>")
+        endforeach()
+        if(TARGET xxfclib_oodle_build)
+            add_test(NAME xfu_plugin_unreal_oodle
+                COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_plugin_unreal.py"
+                        "$<TARGET_FILE:XFileUnpacker>" --oodle)
+        endif()
         add_test(NAME xfu_xdf_ebt
             COMMAND "${Python3_EXECUTABLE}"
                 "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_xdf_ebt.py"

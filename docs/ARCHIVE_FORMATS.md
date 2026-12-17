@@ -31,6 +31,26 @@ The legacy CPIO options `--options=cpio:hdrcharset=CP437` and
 `--options=cpio:pwb=1` enable CP437 filenames and PWB binary modes,
 respectively.
 
+Nintendo Switch XCI images expose entries under their cartridge partition names.
+PFS0 and HFS0 listings use the names stored in the container. NRO files expose
+program segments and ASET assets. PlayStation firmware packages and plaintext
+PS4 and PS5 PKG primary file tables can be listed, tested, and extracted. See the
+[7-Zip plugin comparison](../../_mylibs/xxfclib/docs/7ZIP_PLUGIN_COMPATIBILITY.md)
+for the supported variants.
+
+Unity SerializedFile extraction emits DDS for supported Texture2D objects and
+OBJ for supported triangle meshes. DDS retains the mip chain. OBJ includes
+available normals, UVs, and submesh groups. A MeshFilter can export its local
+mesh. The reader also exports supported Font and AudioClip objects as TTF or
+OTF and FSB5, respectively, and extracts the byte payload of TextAsset objects.
+Streamed textures and meshes can use their matching `.resS` file. Streamed audio
+can use its matching `.resource` file. Other objects are extracted as raw bytes.
+
+For supported encrypted Unreal PAK files, supply the existing 64-digit
+hexadecimal AES-256 key through the archive password control. Hosted builds
+configured with `XXFC_OODLE=ON` can decode supported Oodle blocks in process.
+That build option requires a matching Rust 1.88+ toolchain at build time.
+
 ### Compressed and encoded layers
 
 Automatic reading unwraps nested compression, Base64, and uuencode. For a
@@ -142,8 +162,36 @@ which named formats and filters are compiled into the current build.
 The same input rules apply whether you select a general-purpose writer by
 suffix or with `--format`, `--filter`, or `--options`. For example, `.tgz`,
 `.tbz2`, and `.txz` select compressed TAR. `.zip`, `.cpio`, `.7z`,
-`.wim`, `.pax`, `.iso`, `.xar`, and `.mtree` select their corresponding
+`.wim`, `.pax`, `.iso`, `.xar`, `.mtree`, `.nsp`, `.pfs0`, and `.nro` select their corresponding
 writers.
+
+The NSP/PFS0 writer stores files in a flat container with unique leaf names.
+`--format=pyinstaller` writes a stand-alone data CArchive, typically with the
+`.pkg` suffix. Its input folders are traversed and relative file paths are
+preserved. The output is a package for a PyInstaller bootloader or archive
+reader.
+
+The NRO writer accepts a linked AArch64 libnx ELF or the three extracted program
+segments `text.bin`, `rodata.bin`, and `data.bin`. Add `icon.jpg`, `control.nacp`,
+and either `romfs.bin` or a `romfs` directory to include the corresponding assets.
+
+```text
+xfu a homebrew.nro program.elf icon.jpg control.nacp romfs
+xfu a updated.exe original.exe assets --format=pyinstaller-exe
+```
+
+The PyInstaller executable repacker accepts an unsigned Windows PyInstaller
+2.1+ executable as its first input. It preserves the bootloader and unchanged
+packed entries. It replaces existing CArchive members of type `x` and adds new
+files as type `x`. PyInstaller also stores some data files under type `b` on
+Windows. Repack preserves all type `b` entries, including those files.
+
+`--format=ps3iso` writes a plain disc image with PS3 system-area metadata.
+Pass the `PS3_GAME` directory or one enclosing folder. The image root contains
+`PS3_GAME`, and the writer derives the title ID from `PS3_GAME/PARAM.SFO`. It
+creates a Joliet tree alongside ISO 9660 and supports large files and `.66600`,
+`.66601`, … split inputs. Names must be representable as primary ISO 9660 level
+2 names.
 
 PEA, [FreeArc](FREEARC_WRITER.md), and [numbered split volumes](SPLIT_FORMAT.md)
 use separate writers. These take regular files only. They give new archives

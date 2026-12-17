@@ -88,9 +88,15 @@ def main(exe):
             actual = {p.relative_to(dest).as_posix(): p.read_bytes() for p in dest.rglob("*") if p.is_file()}
             assert actual == members, (name, actual, members)
 
+        assert "Nintendo Switch XCI" in run("--formats")
+        capabilities = run("--capabilities")
+        assert "format nintendo_xci read=yes create=no" in capabilities
+        assert "format nro read=yes create=yes" in capabilities
+
         game = b"synthetic payload" + bytes(range(32))
         check("sample.nsp", partition([("space name.nca", game, 0), ("metadata.xml", b"<xml/>", 0)], False)[0],
               {"space name.nca": game, "metadata.xml": b"<xml/>"})
+        assert "space name.nca" in run("l", "sample.nsp", "--reader=native:pfs0")
         check("sample.hfs0", partition([("stored.bin", game, 7)], True)[0], {"stored.bin": game})
         check("safe.nsp", partition([("../escape.bin", b"unsafe", 0), ("DUP", b"one", 0), ("dup", b"two", 0)], False)[0],
               {"~xx-00000000.bin": b"unsafe", "~xx-00000001.bin": b"one", "~xx-00000002.bin": b"two"})
@@ -100,6 +106,7 @@ def main(exe):
         for prefix in (0, 0x1000):
             xci, _ = cartridge(child, child_header_size, prefix)
             check(f"{prefix}.xci", xci, {"secure/member.nca": game}, "xci")
+        assert "secure/member.nca" in run("l", "0.xci", "--reader=native:nintendo_xci")
         regional, _ = cartridge(child, child_header_size, root_hash_suffix=b"\x01")
         check("regional.xci", regional, {"secure/member.nca": game}, "xci")
         xci, child_at = cartridge(child, child_header_size)
@@ -120,6 +127,14 @@ def main(exe):
         struct.pack_into("<Q", invalid, 0xB0 + 8, 0xFFFFFFFFFFFFFFFF)
         (root / "invalid.nro").write_bytes(invalid)
         run("t", "invalid.nro", ok=False)
+        section_paths = [f"sample.nro-out/{name}" for name in sections]
+        run("a", "rebuilt.nro", *reversed(section_paths))
+        assert (root / "rebuilt.nro").read_bytes() == nro
+        run("t", "rebuilt.nro")
+        run("a", "bare.nro", *section_paths[:3], "--format=nro")
+        assert (root / "bare.nro").read_bytes() == nro[:0xB0]
+        run("a", "missing.nro", *section_paths[:2], ok=False)
+        assert not (root / "missing.nro").exists()
 
         (root / "f.txt").write_bytes(game)
         run("a", "game.nsp", "f.txt")
