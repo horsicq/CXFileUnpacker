@@ -38,7 +38,7 @@ PS4 and PS5 PKG primary file tables can be listed, tested, and extracted. See th
 [7-Zip plugin comparison](../../_mylibs/xxfclib/docs/7ZIP_PLUGIN_COMPATIBILITY.md)
 for the supported variants.
 
-Unity SerializedFile extraction emits DDS for supported Texture2D objects and
+Unity SerializedFile extraction emits DDS for supported little-endian Texture2D objects and
 OBJ for supported triangle meshes. DDS retains the mip chain. OBJ includes
 available normals, UVs, and submesh groups. A MeshFilter can export its local
 mesh. The reader also exports supported Font and AudioClip objects as TTF or
@@ -182,9 +182,10 @@ xfu a updated.exe original.exe assets --format=pyinstaller-exe
 
 The PyInstaller executable repacker accepts an unsigned Windows PyInstaller
 2.1+ executable as its first input. It preserves the bootloader and unchanged
-packed entries. It replaces existing CArchive members of type `x` and adds new
-files as type `x`. PyInstaller also stores some data files under type `b` on
-Windows. Repack preserves all type `b` entries, including those files.
+packed entries. It replaces or adds ordinary data as type `x`. It can add
+`.pyc` scripts that match the bundled Python bytecode version, and `.dll` or
+`.pyd` files that match the bootloader architecture. Existing scripts and
+binaries are preserved, including data stored under type `b`.
 
 `--format=ps3iso` writes a plain disc image with PS3 system-area metadata.
 Pass the `PS3_GAME` directory or one enclosing folder. The image root contains

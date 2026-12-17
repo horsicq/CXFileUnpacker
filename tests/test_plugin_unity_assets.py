@@ -36,7 +36,7 @@ def asset(version, *, big=False, trees=False, bad_tree=False, duplicate_id=False
         meta += bytes(-(header_size + len(meta)) % 4) + struct.pack(endian + "q", 1)
         meta += struct.pack(endian + "I", 1) + b"\0" + bytes(20) + b"other.assets\0"
         if version >= 20:
-            meta += struct.pack(endian + "IIBH", 1, 114, 0, 0) + bytes(32)
+            meta += struct.pack(endian + "IiBH", 1, -1 if version >= 21 else 114, 0, 0) + bytes(32)
             if trees:
                 meta += bytes(8)
                 if version >= 21:
