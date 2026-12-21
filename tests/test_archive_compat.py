@@ -730,13 +730,52 @@ class ArchiveCompatibility(unittest.TestCase):
         self.run_xfu("x", "paths.tar", "-opaths", success=False)
         out = self.root / "paths"
         self.assertEqual((out / "first").read_bytes(), b"v1\n")
-        # Both members of one name are kept; a link names the one before it.
-        self.assertEqual((out / "d/f").read_bytes(), b"v1\n")
-        for name in ("d/f_2", "abs", "dots", "slashes"):
+        # The later member of one name is the file; a link names the one before it.
+        self.assertFalse((out / "d/f_2").exists())
+        for name in ("d/f", "abs", "dots", "slashes"):
             self.assertEqual((out / name).read_bytes(), b"v2\n", name)
         for index in (0, 30, 59):
             self.assertEqual((out / ("c%d" % index)).read_bytes(), b"end\n")
         self.assertFalse((out / "self").exists())
+
+    def test_tar_updated_members_replace_the_earlier_copy(self):
+        self.require("format", "tar", operation=0)
+
+        def files(folder):
+            return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+        def add(output, name, data, mode=0o644):
+            entry = tarfile.TarInfo(name)
+            entry.size = len(data)
+            entry.mode = mode
+            output.addfile(entry, io.BytesIO(data))
+
+        # tar -r and -u add a new copy behind the old one: the last one counts.
+        for suffix, mode in (("tar", "w"), ("tar.gz", "w:gz")):
+            with tarfile.open(self.root / ("update." + suffix), mode, format=tarfile.GNU_FORMAT) as output:
+                for name, data in (("a.txt", b"v1"), ("b", b"b"), ("./a.txt", b"v2"), ("d/x", b"1"), ("d//x", b"2"), ("a.txt", b"v3")):
+                    add(output, name, data, 0o444)
+            folder = self.root / ("update_" + suffix.replace(".", "_"))
+            folder.mkdir()
+            (folder / "a.txt").write_bytes(b"from before")
+            (folder / "a_2.txt").write_bytes(b"own file")
+            result = self.run_xfu("x", "update." + suffix, "-o" + folder.name)
+            self.assertEqual(files(folder), {"a.txt": b"v3", "a_2.txt": b"own file", "b": b"b", "d/x": b"2"})
+            self.assertEqual(result.stdout.count("replaced the earlier copy in this archive"), 3, result.stdout)
+        # A later copy that is cut leaves the earlier one alone.
+        with tarfile.open(self.root / "whole.tar.gz", "w:gz", format=tarfile.GNU_FORMAT) as output:
+            add(output, "a", b"old")
+            add(output, "a", os.urandom(200000))
+        whole = (self.root / "whole.tar.gz").read_bytes()
+        (self.root / "cut.tar.gz").write_bytes(whole[:len(whole) // 2])
+        self.run_xfu("x", "cut.tar.gz", "-ocut", success=False)
+        self.assertEqual(files(self.root / "cut"), {"a": b"old"})
+        # Names that differ are different files, also where they share a path.
+        with tarfile.open(self.root / "case.tar", "w", format=tarfile.GNU_FORMAT) as output:
+            for name, data in (("Makefile", b"M1"), ("makefile", b"m1"), ("Makefile", b"M2")):
+                add(output, name, data)
+        self.run_xfu("x", "case.tar", "-ocase")
+        self.assertEqual(sorted(files(self.root / "case").values()), [b"M2", b"m1"])
 
     def test_tar_symlinks_to_any_target_are_placeholders(self):
         self.require("format", "tar", operation=0)
