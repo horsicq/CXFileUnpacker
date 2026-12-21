@@ -1536,6 +1536,66 @@ class ArchiveCompatibility(unittest.TestCase):
                 self.assertEqual(sorted(path.read_bytes() for path in out.rglob("*") if path.is_file()),
                                  sorted(bytes([65 + number]) * (number + 1) for number in numbers))
 
+    def test_iso_records_that_lie(self):
+        self.require("format", "iso9660", operation=0)
+        # Copy protections give files impossible sizes, and some discs have a
+        # damaged ".." record. The other files are read; a file whose data is
+        # not on the disc fails, and what already has its name is left alone.
+        short = [("ONE.TXT;1", None, 1), ("FAKE.BIN;1", None, 2), ("DIR/", None, 0), ("DIR/TWO.TXT;1", None, 3)]
+        long = [("File one.txt", None, 1), ("Fake file.bin", None, 2), ("Folder/", None, 0), ("Folder/File two.txt", None, 3)]
+        for name, joliet, fake, good in (
+                ("short", None, "FAKE.BIN", {"ONE.TXT": 1, "DIR/TWO.TXT": 3}),
+                ("long", long, "Fake file.bin", {"File one.txt": 1, "Folder/File two.txt": 3})):
+            with self.subTest(name=name):
+                image = bytearray(self.make_iso(short, joliet))
+                size = 0x7FFFF123
+                for identifier in (b"FAKE.BIN;1", "Fake file.bin".encode("utf-16-be"))[:1 if joliet is None else 2]:
+                    record = image.index(identifier) - 33
+                    image[record + 10:record + 18] = size.to_bytes(4, "little") + size.to_bytes(4, "big")
+                for identifier in (b"TWO.TXT;1", "File two.txt".encode("utf-16-be"))[:1 if joliet is None else 2]:
+                    parent = image.index(identifier) // 2048 * 2048 + 34
+                    self.assertEqual(image[parent + 33], 1)
+                    image[parent + 6:parent + 10] = b"\xff" * 4
+                archive = "lies-" + name + ".iso"
+                (self.root / archive).write_bytes(image)
+                listing = self.run_xfu("l", archive).stdout
+                self.assertIn(archive + ": ISO9660", listing)
+                for path in [fake, *good]:
+                    self.assertIn(path, listing)
+                self.assertIn(str(size), listing)
+                self.assertIn("FAILED", self.run_xfu("t", archive, "--verbose", success=False).stdout)
+                out = self.root / ("out-" + archive)
+                self.assertIn(fake + " -- FAILED", self.run_xfu("x", archive, "-o" + out.name, success=False).stderr)
+                found = {path.relative_to(out).as_posix(): path.read_bytes() for path in out.rglob("*") if path.is_file()}
+                self.assertEqual(found, {path: bytes([65 + number]) * (number + 1) for path, number in good.items()})
+
+    def test_iso_record_that_lies_in_one_tree(self):
+        self.require("format", "iso9660", operation=0)
+        # The Joliet tree has the true size: the same file is not listed twice.
+        image = bytearray(self.make_iso([("ONE.TXT;1", None, 1), ("TWO.TXT;1", None, 2)], [("File one.txt", None, 1), ("File two.txt", None, 2)]))
+        record = image.index(b"TWO.TXT;1") - 33
+        image[record + 10:record + 18] = (0x7FFFF123).to_bytes(4, "little") + (0x7FFFF123).to_bytes(4, "big")
+        self.check_iso("one-lie.iso", bytes(image), {"File one.txt": 1, "File two.txt": 2})
+        self.assertNotIn("TWO.TXT", self.run_xfu("l", "one-lie.iso").stdout)
+
+    def test_iso_file_whose_other_parts_are_cut_off(self):
+        self.require("format", "iso9660", operation=0)
+        # The folder ends with the image, before the record of the file's next
+        # part. The file fails; what lies behind the volume is not its data.
+        image = bytearray(self.make_iso([("ONE.TXT;1", None, 1), ("DIR/", None, 0), ("DIR/BIG.BIN;1", None, 3)]))
+        record = image.index(b"BIG.BIN;1") - 33
+        image[record + 10:record + 18] = (2048).to_bytes(4, "little") + (2048).to_bytes(4, "big")
+        image[record + 25] = 0x80
+        folder = image[record // 2048 * 2048:][:2048]
+        record = image.index(b"\x03DIR") - 32
+        extent = len(image) // 2048
+        image[record + 2:record + 18] = b"".join(value.to_bytes(4, order) for value in (extent, 4096) for order in ("little", "big"))
+        (self.root / "parts.iso").write_bytes(image + folder)
+        result = self.run_xfu("x", "parts.iso", "-oout-parts", success=False)
+        self.assertIn("DIR/BIG.BIN -- FAILED", result.stderr)
+        self.assertEqual((self.root / "out-parts" / "ONE.TXT").read_bytes(), b"BB")
+        self.assertFalse((self.root / "out-parts" / "DIR" / "BIG.BIN").exists())
+
     def test_zstd_stream_over_its_reader_limit_is_not_damaged(self):
         self.require("filter", "zstd", operation=0)
         # A valid zstd frame of 8193 RLE blocks of 128 KiB decodes to just

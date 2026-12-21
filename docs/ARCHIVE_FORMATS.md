@@ -96,7 +96,7 @@ unavailable.
 | TAR and XAR hard links | Extraction copies the target file's data, following chains of hard links. TAR resolves a member path and XAR resolves a member ID. A target that is a symbolic link, folder, or special file produces an empty placeholder. A missing target fails both testing and extraction. |
 | TAR, CPIO, and mtree symbolic links | Extraction produces an empty placeholder and testing leaves the target untouched. |
 | CPIO with CRC (`070702`) | Uses the newc layout. Testing and extraction check each member's checksum. |
-| ISO 9660 | A name such as `README.;1` appears as `README`. Rock Ridge names are used when every member has one, otherwise the Joliet names, otherwise the names of the primary volume, which are 8.3 names on many discs. With Joliet names, a file that only the primary volume lists follows at the end. If one of the two trees is damaged, the other is read. |
+| ISO 9660 | A name such as `README.;1` appears as `README`. Rock Ridge names are used when every member has one, otherwise the Joliet names, otherwise the names of the primary volume, which are 8.3 names on many discs. With Joliet names, a file that only the primary volume lists follows at the end. If one of the two trees is damaged, the other is read. Files with impossible sizes, which some copy protections put on a disc, are listed; testing and extraction report them as failed and read the others. |
 | ZIP with a prefix | Opens from its end records. This covers script and self-extractor prefixes. Listing, testing, and extraction report an incomplete archive when the central directory has fewer entries than the end record declares. |
 
 ## Executable payloads
