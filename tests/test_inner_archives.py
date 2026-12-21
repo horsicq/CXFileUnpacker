@@ -1,9 +1,12 @@
 """Members with one name are all kept, and the one archive in a wrapper or a
-split series is read itself."""
+split series is read itself. Mailboxes and CD images give their contents, and
+what is cut off or damaged in them fails."""
 
 from pathlib import Path
+import binascii
 import io
 import os
+import struct
 import subprocess
 import sys
 import tarfile
@@ -24,6 +27,54 @@ def make_zip(members):
             for name, content in members:
                 archive.writestr(name, content)
     return data.getvalue()
+
+
+def make_tar(members):
+    data = io.BytesIO()
+    with tarfile.open(fileobj=data, mode="w") as archive:
+        for name, content in members:
+            entry = tarfile.TarInfo(name)
+            entry.size = len(content)
+            archive.addfile(entry, io.BytesIO(content))
+    return data.getvalue()
+
+
+def make_iso(members):
+    """An ISO 9660 image with the members, one after another, in its root."""
+    def both(value):
+        return struct.pack("<I", value) + struct.pack(">I", value)
+
+    def record(extent, size, flags, name):
+        entry = b"\0" + both(extent) + both(size) + bytes(7) + bytes([flags, 0, 0]) + b"\1\0\0\1" + bytes([len(name)]) + name
+        entry += b"\0" * (len(entry) % 2 == 0)
+        return bytes([len(entry) + 1]) + entry
+
+    root = record(19, 2048, 2, b"\0")
+    directory, data, sector = root + record(19, 2048, 2, b"\1"), b"", 20
+    for name, content in members:
+        directory += record(sector, len(content), 0, name.encode("ascii") + b";1")
+        data += content + bytes(-len(content) % 2048)
+        sector = 20 + len(data) // 2048
+    volume = bytearray(2048)
+    volume[0:7] = b"\1CD001\1"
+    volume[80:88] = both(sector)
+    volume[120:132] = b"\1\0\0\1\1\0\0\1" + struct.pack("<H", 2048) + struct.pack(">H", 2048)
+    volume[156:156 + len(root)] = root
+    volume[881] = 1
+    return bytes(16 * 2048) + bytes(volume) + b"\xffCD001\1".ljust(4096, b"\0") + directory.ljust(2048, b"\0") + data
+
+
+def make_raw_cd(image):
+    """The image in the raw 2352-byte sectors of a mode 1 track."""
+    def bcd(value):
+        return value // 10 * 16 + value % 10
+
+    sectors = []
+    for number in range((len(image) + 2047) // 2048):
+        frame = number + 150
+        address = bytes([bcd(frame // 4500), bcd(frame // 75 % 60), bcd(frame % 75), 1])
+        sectors.append(b"\0" + b"\xff" * 10 + b"\0" + address + image[number * 2048:number * 2048 + 2048].ljust(2048, b"\0") + bytes(288))
+    return b"".join(sectors)
 
 
 class InnerArchives(unittest.TestCase):
@@ -104,18 +155,107 @@ class InnerArchives(unittest.TestCase):
         self.run_xfu("x", "cut.zip", "-oout", expected=1)
         self.assertEqual(sorted(self.files("out")), ["a0.bin", "a1.bin"])
 
+    def test_a_cut_self_extractor_gives_the_members_ahead_of_the_cut(self):
+        members = {"one.txt": b"first " * 90, "two.bin": bytes(range(256)) * 8, "three.bin": os.urandom(5000)}
+        program = bytearray(1024)
+        # MZ, 2 pages, a header of 4 paragraphs, code that ends the program
+        struct.pack_into("<2s13H", program, 0, b"MZ", 0, 2, 0, 4, 0, 0xFFFF, 0, 0x100, 0, 0, 0, 0x40, 0)
+        program[64:69] = b"\xb8\x00\x4c\xcd\x21"
+        archive = make_zip(members.items())
+        (self.root / "whole.exe").write_bytes(program + archive)
+        self.run_xfu("x", "whole.exe", "-owhole")
+        self.check("whole", members)
+        cut = archive.index(b"three.bin") + 2000
+        (self.root / "cut.exe").write_bytes(program + archive[:cut])
+        output = self.run_xfu("x", "cut.exe", "-ocut", expected=1)
+        self.assertIn("incomplete archive", output.stdout + output.stderr)
+        self.check("cut", {name: members[name] for name in ("one.txt", "two.bin")})
+        self.run_xfu("t", "cut.exe", expected=1)
+
     def test_the_archive_in_a_wrapper_is_read(self):
-        data = io.BytesIO()
-        with tarfile.open(fileobj=data, mode="w") as archive:
-            for name, content in self.members:
-                entry = tarfile.TarInfo(name)
-                entry.size = len(content)
-                archive.addfile(entry, io.BytesIO(content))
-        (self.root / "plugin.sh").write_bytes(self.wrapped(data.getvalue()))
+        data = make_tar(self.members)
+        (self.root / "plugin.sh").write_bytes(self.wrapped(data))
         self.run_xfu("x", "plugin.sh", "-oout")
         self.check("out", dict(self.members))
         self.run_xfu("x", "plugin.sh", "--reader", "sun java binsh", "-oraw")
-        self.check("raw", {"0000-archive.tar": data.getvalue()})
+        self.check("raw", {"0000-archive.tar": data})
+
+    def test_the_archive_in_a_raw_cd_image_is_read(self):
+        for kind, image in (("tar", make_tar(self.members)), ("iso", make_iso([(name.upper(), data) for name, data in self.members]))):
+            with self.subTest(kind=kind):
+                (self.root / (kind + ".bin")).write_bytes(make_raw_cd(image))
+                self.run_xfu("x", kind + ".bin", "-oout-" + kind)
+                found = self.files("out-" + kind)
+                self.assertEqual({name.lower(): data for name, data in found.items()}, dict(self.members))
+                self.run_xfu("x", kind + ".bin", "--reader", "rawcd", "-oraw-" + kind)
+                self.check("raw-" + kind, {"image.iso": image + bytes(-len(image) % 2048)})
+
+    def test_a_cut_cd_image_lists_everything_and_fails_what_is_cut(self):
+        image = make_iso([(name.upper(), data) for name, data in self.members])
+        (self.root / "cut.iso").write_bytes(image[:-5000])
+        (self.root / "cut.bin").write_bytes(make_raw_cd(image)[:-3 * 2352])
+        for name in ("cut.iso", "cut.bin"):
+            with self.subTest(name=name):
+                self.assertIn("4 member(s)", self.run_xfu("l", name).stdout)
+                self.run_xfu("t", name, expected=1)
+                self.run_xfu("x", name, "-oout-" + name, expected=1)
+                found = self.files("out-" + name)
+                self.assertEqual(sorted(data for data in found.values()), sorted(dict(self.members[:len(found)]).values()))
+                self.assertIn(len(found), (2, 3))
+
+    def test_blank_blocks_in_front_of_data_are_no_empty_tar(self):
+        (self.root / "disk.img").write_bytes(bytes(4096) + bytes((n * n + n // 7) & 255 for n in range(9000)))
+        result = self.run_xfu("l", "disk.img", expected=2)
+        self.assertNotIn("TAR", result.stdout + result.stderr)
+        (self.root / "empty.tar").write_bytes(bytes(10240))
+        self.assertIn("0 member(s)", self.run_xfu("l", "empty.tar").stdout)
+
+    def test_a_mailbox_gives_each_message_and_its_parts(self):
+        plain = b"From: a@example.org\nSubject: one\n\nFirst text\n\nFrom here on it is still the first.\n"
+        mixed = (b"From: b@example.org\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=XX\n\n"
+                 b"--XX\nContent-Type: text/plain\n\nSecond\n--XX\nContent-Type: application/octet-stream; name=blob.bin\n"
+                 b"Content-Transfer-Encoding: base64\n\nAAECAwQF\n--XX--\n")
+        separator = b"From someone Mon Dec 21 04:00:00 2026\n"
+        for ending in (b"\n", b"\r\n"):
+            with self.subTest(ending=ending):
+                name = "mail%d" % len(ending)
+                messages = [text.replace(b"\n", ending) for text in (plain, mixed)]
+                line = separator.replace(b"\n", ending)
+                (self.root / (name + ".mbox")).write_bytes(line + messages[0] + ending + line + messages[1])
+                self.run_xfu("x", name + ".mbox", "-o" + name)
+                found = {key.split("-", 1)[1]: data for key, data in self.files(name).items()}
+                self.assertEqual(found["msg1-message.eml"], messages[0])
+                self.assertEqual(found["msg2-message.eml"], messages[1])
+                self.assertEqual(found["msg2-blob.bin"], bytes(range(6)))
+                self.assertIn(b"still the first", found["msg1-body.txt"])
+                self.assertEqual(len(found), 5)
+        (self.root / "cut.mbox").write_bytes(separator + plain + b"\n" + separator + mixed[:-30])
+        self.run_xfu("t", "cut.mbox", expected=1)
+
+    def test_a_mailbox_is_split_at_its_separators_only(self):
+        separator = b"From someone Mon Dec 21 04:00:00 2026\n"
+        messages = [b"From: a@example.org\nSubject: links\n\nHello\n\nFrom the website:\nhttps://example.org\n\nFrom 10:30 on\nno headers here\n",
+                    b"From: b@example.org\nSubject: empty\n\n",
+                    b"Date: Mon, 21 Dec 2026 04:00:00 +0000\nTo: c@example.org\n\nNeither sender nor subject\n"]
+        (self.root / "three.mbox").write_bytes(b"\n".join(separator + text for text in messages))
+        self.run_xfu("x", "three.mbox", "-oout")
+        found = {key.split("-", 1)[1]: data for key, data in self.files("out").items()}
+        self.assertEqual([found["msg%d-message.eml" % (n + 1)] for n in range(3)], messages)
+        self.assertEqual(found["msg3-body.txt"], b"Neither sender nor subject\n")
+        self.assertEqual(len(found), 6)
+
+    def test_uuencoded_files_in_a_letter_are_members(self):
+        content = bytes(range(256)) * 3
+        lines = [binascii.b2a_uu(content[at:at + 45]) for at in range(0, len(content), 45)]
+        encoded = b"begin 644 data.bin\n" + b"".join(lines) + b"`\nend\n"
+        letter = b"From: a@example.org\nSubject: a file\n\nHere it is, to begin with:\n\n"
+        (self.root / "letter.eml").write_bytes(letter + encoded + b"\nand another\n" + encoded.replace(b"data", b"more") + b"-- \nA.\n")
+        self.run_xfu("x", "letter.eml", "-oout")
+        found = self.files("out")
+        self.assertEqual(sorted(found), ["0000-body.txt", "0001-data.bin", "0002-more.bin"])
+        self.assertEqual([found["0001-data.bin"], found["0002-more.bin"]], [content, content])
+        (self.root / "cut.eml").write_bytes(letter + encoded[:-90])
+        self.run_xfu("t", "cut.eml", expected=1)
 
 
 if __name__ == "__main__":
