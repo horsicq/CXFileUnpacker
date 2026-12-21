@@ -505,7 +505,12 @@ read-only one too, as `tar` replaces it), and the member's line says so
 (`name -- replaced an existing file`); a link or a file with other hard
 links there is replaced too, never written through, but not the archive
 being read (`name -- FAILED (it would replace the archive)`), whether the
-name separates its folders with `/` or `\`. The GUI and TUI
+name separates its folders with `/` or `\`. Members that share one path are
+all kept: the first has the path, each later one a number before the
+extension, and its line says so (`a.txt -- saved as a_2.txt`). This includes a
+TAR with an updated copy of a file behind the old one; names that differ only
+in letter case count as one path on Windows. Formats whose reader numbers such
+members itself keep its names. The GUI and TUI
 extract the same way, and their log shows the same lines. A member path or
 name longer than the system takes fails, leaving
 no folders made for it. A member that fails says why when that is known, for
@@ -572,6 +577,10 @@ processes are disabled; native xxfclib readers and writers stay available.
 
 xxfclib determines which formats can be read and the limitations of each
 reader.
+
+The first Ctrl+C (or Ctrl+Break) cancels a command cleanly: the member being
+written is removed and an earlier file at its path stays; the second ends the
+process at once.
 
 Exit codes are `0` for success, `1` for partial failure or cancellation, and
 `2` for argument, open, or format errors.

@@ -729,7 +729,9 @@ class ArchiveCompatibility(unittest.TestCase):
         self.run_xfu("x", "paths.tar", "-opaths", success=False)
         out = self.root / "paths"
         self.assertEqual((out / "first").read_bytes(), b"v1\n")
-        for name in ("d/f", "abs", "dots", "slashes"):
+        # Both members of one name are kept; a link names the one before it.
+        self.assertEqual((out / "d/f").read_bytes(), b"v1\n")
+        for name in ("d/f_2", "abs", "dots", "slashes"):
             self.assertEqual((out / name).read_bytes(), b"v2\n", name)
         for index in (0, 30, 59):
             self.assertEqual((out / ("c%d" % index)).read_bytes(), b"end\n")

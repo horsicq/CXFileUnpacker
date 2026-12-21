@@ -302,6 +302,9 @@ if(BUILD_TESTING)
         add_test(NAME xfu_split_compat
             COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_split_compat.py"
                 "$<TARGET_FILE:XFileUnpacker>")
+        add_test(NAME xfu_inner_archives
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_inner_archives.py"
+                "$<TARGET_FILE:XFileUnpacker>")
         set(_xfu_capability_contract_args "$<TARGET_FILE:XFileUnpacker>")
         if(WIN32 AND XFILEUNPACKER_BUILD_FREEARC_SFX)
             list(APPEND _xfu_capability_contract_args --expect-freearc-sfx)

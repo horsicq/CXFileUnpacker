@@ -1101,8 +1101,51 @@ static int show_raw_profiles(output_format format)
     }
 }
 
+/* The run that Ctrl+C stops; NULL: none. */
+#ifdef _WIN32
+static xx_pd_struct *console_progress;
+static SRWLOCK console_progress_lock = SRWLOCK_INIT;
+
+/* Runs on a thread of its own. The first Ctrl+C or Ctrl+Break stops the run
+ * as Cancel does: nothing half-written stays and every file has its own name.
+ * The next one ends the process at once. */
+static BOOL WINAPI console_interrupt(DWORD event)
+{
+    bool running, again;
+    AcquireSRWLockExclusive(&console_progress_lock);
+    running = console_progress != NULL;
+    again = running && xx_pd_is_stopped(console_progress);
+    if (running) xx_pd_stop(console_progress);
+    ReleaseSRWLockExclusive(&console_progress_lock);
+    if (!running) return FALSE;
+    if (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) return !again;
+    /* The window closes: the process ends when this returns, or after about
+     * five seconds. The run ends it earlier. */
+    Sleep(4500);
+    return TRUE;
+}
+#else
+static xx_pd_struct *volatile console_progress;
+static volatile sig_atomic_t console_interrupted;
+
+/* As above: the first of these signals stops the run, the next one, of any
+ * kind, ends the process at once. */
+static void console_interrupt(int number)
+{
+    xx_pd_struct *progress = console_progress;
+    if (progress && !console_interrupted) {
+        console_interrupted = 1;
+        progress->is_stop = true;
+    } else {
+        signal(number, SIG_DFL);
+        raise(number);
+    }
+}
+#endif
+
 static int run_cli_arguments(int argc, char **argv, output_format initial_output)
 {
+    xx_pd_struct progress; /* for commands without one of their own */
     xfu_request request = {0};
     const char **files = NULL;
     char *beside_output = NULL; /* owned: --unp destination */
@@ -1475,7 +1518,34 @@ static int run_cli_arguments(int argc, char **argv, output_format initial_output
         request.callbacks.test_result = test_result;
         request.callbacks.encryption = test_encryption;
     }
+    if (!request.progress_state) {
+        progress = xx_pd_init();
+        request.progress_state = &progress;
+    }
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&console_progress_lock);
+    console_progress = request.progress_state;
+    ReleaseSRWLockExclusive(&console_progress_lock);
+    (void)SetConsoleCtrlHandler(console_interrupt, TRUE);
+#else
+    console_progress = request.progress_state;
+    {
+        static const int numbers[] = {SIGINT, SIGTERM, SIGHUP};
+        size_t i;
+        /* nohup and the like ignore some: they stay ignored. */
+        for (i = 0; i < sizeof(numbers) / sizeof(numbers[0]); ++i)
+            if (signal(numbers[i], SIG_IGN) != SIG_IGN) signal(numbers[i], console_interrupt);
+    }
+#endif
     result = xfu_run(&request);
+#ifdef _WIN32
+    AcquireSRWLockExclusive(&console_progress_lock);
+    console_progress = NULL;
+    ReleaseSRWLockExclusive(&console_progress_lock);
+    (void)SetConsoleCtrlHandler(console_interrupt, FALSE);
+#else
+    console_progress = NULL;
+#endif
     if (get_password) result = retrieval_result(&retrieval, result);
     else if (request.command == XFU_COMMAND_TEST && output == OUTPUT_TEXT) {
         test_finish_line(&test);

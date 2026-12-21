@@ -24,6 +24,14 @@ supported. Stored method aliases and compression level zero are accepted.
 
 ## List, test, and join
 
+A series whose parts make up an archive is read as that archive: `xfu x
+backup.zip.001` extracts the ZIP's members, and `l` and `t` show them. This
+also holds for a file whose name and first bytes agree on an archive type but
+that cannot be read (a part is missing, the names are encrypted): the archive's
+reader then reports what is wrong. `--reader split`, or the `Numbered split
+file` type in the GUI, joins the parts instead, as described below; any other
+series is always joined.
+
 The reader starts only from `.001` and exposes one member named after the
 series prefix's basename. For example, `backup.bin.001` extracts as
 `backup.bin`. It requires contiguous regular-file siblings, equal-sized
@@ -54,8 +62,8 @@ time.
 
 Raw split volumes contain neither checksums nor a recorded final volume count.
 TEST verifies readability and the supported series structure; it cannot detect
-changed bytes or a missing final part. Joining does not inspect or recursively
-extract an archive that happens to be stored inside the parts.
+changed bytes or a missing final part. An archive in the parts is checked by its
+own reader when it is read as described above, not when the parts are joined.
 
 Creation refuses an existing destination series, including late numbered parts.
 Every part is written to an exclusive sibling staging file before publication.
