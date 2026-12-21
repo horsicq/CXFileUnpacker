@@ -171,6 +171,9 @@ class InnerArchives(unittest.TestCase):
         self.assertIn("incomplete archive", output.stdout + output.stderr)
         self.check("cut", {name: members[name] for name in ("one.txt", "two.bin")})
         self.run_xfu("t", "cut.exe", expected=1)
+        # A cut ZIP further in belongs to what holds it, here to unknown data.
+        (self.root / "other.exe").write_bytes(program + b"Data of another kind. " * 20 + archive[:cut])
+        self.run_xfu("l", "other.exe", expected=2)
 
     def test_the_archive_in_a_wrapper_is_read(self):
         data = make_tar(self.members)
@@ -189,6 +192,35 @@ class InnerArchives(unittest.TestCase):
                 self.assertEqual({name.lower(): data for name, data in found.items()}, dict(self.members))
                 self.run_xfu("x", kind + ".bin", "--reader", "rawcd", "-oraw-" + kind)
                 self.check("raw-" + kind, {"image.iso": image + bytes(-len(image) % 2048)})
+
+    def test_the_files_on_a_disk_with_one_partition_are_read(self):
+        members = {"ONE.TXT": b"first " * 90, "TWO.BIN": bytes(range(256)) * 9}
+        volume = make_iso(list(members.items()))
+        volume += bytes(-len(volume) % 512)
+        size = len(volume) // 512
+
+        def disk(count):
+            table = bytearray(63 * 512)
+            for number in range(count):
+                struct.pack_into("<B3sB3sII", table, 446 + 16 * number, 0, b"\1\1\0", 7, b"\xfe\xff\xff", 63 + number * size, size)
+            table[510:512] = b"\x55\xaa"
+            return bytes(table) + volume * count
+
+        (self.root / "one.img").write_bytes(disk(1))
+        self.run_xfu("x", "one.img", "-oout")
+        self.check("out", members)
+        self.run_xfu("x", "one.img", "--reader", "mbr", "-oraw")
+        self.check("raw", {"partition1": volume})
+        # Two partitions can hold files of one name: they stay apart.
+        (self.root / "two.img").write_bytes(disk(2))
+        self.run_xfu("x", "two.img", "-oboth")
+        self.check("both", {"partition1": volume, "partition2": volume})
+        # A cut image gives what is left of its partitions, but no success.
+        (self.root / "cut.img").write_bytes(disk(1)[:-3000])
+        self.run_xfu("x", "cut.img", "-ocut", expected=1)
+        self.check("cut", {"partition1": volume[:-3000]})
+        (self.root / "lost.img").write_bytes(disk(2)[:63 * 512 + len(volume)])
+        self.run_xfu("t", "lost.img", expected=1)
 
     def test_a_cut_cd_image_lists_everything_and_fails_what_is_cut(self):
         image = make_iso([(name.upper(), data) for name, data in self.members])
@@ -256,6 +288,53 @@ class InnerArchives(unittest.TestCase):
         self.assertEqual([found["0001-data.bin"], found["0002-more.bin"]], [content, content])
         (self.root / "cut.eml").write_bytes(letter + encoded[:-90])
         self.run_xfu("t", "cut.eml", expected=1)
+
+    def test_a_damaged_or_missing_yenc_part_is_reported(self):
+        content = bytes(range(256)) * 8
+
+        def part(number, damage=False):
+            data = content[1024 * (number - 1):1024 * number]
+            codes = [b"=" + bytes([(value + 106) & 255]) if (value + 42) & 255 in b"\0\n\r=" else bytes([(value + 42) & 255]) for value in data]
+            lines = b"\r\n".join(b"".join(codes[at:at + 128]) for at in range(0, len(codes), 128))
+            if damage:
+                lines = lines[:200] + bytes([lines[200] ^ 2]) + lines[201:]
+            return (b"=ybegin part=%d total=2 line=128 size=2048 name=data.bin\r\n=ypart begin=%d end=%d\r\n" % (number, 1024 * number - 1023, 1024 * number)
+                    + lines + b"\r\n=yend size=1024 part=%d pcrc32=%08x\r\n" % (number, binascii.crc32(data)))
+
+        cases = (("whole", [part(1), part(2)], 0, [content]),
+                 ("lone", [part(1)], 1, [content[:1024]]),
+                 ("damaged", [part(1), part(2, True)], 1, [content[:1024]]),
+                 ("behind", [part(1), part(2, True), part(1), part(2)], 1, [content[:1024], content]))
+        for name, parts, expected, wanted in cases:
+            with self.subTest(name=name):
+                (self.root / (name + ".yenc")).write_bytes(b"\r\n".join(parts))
+                self.run_xfu("t", name + ".yenc", expected=expected)
+                self.run_xfu("x", name + ".yenc", "-o" + name, expected=expected)
+                self.assertEqual(sorted(self.files(name).values()), sorted(wanted))
+
+    def test_a_quarterdeck_member_must_match_its_checksum(self):
+        def packed(data):
+            """PKWARE DCL with literals only."""
+            bits = "".join("0" + format(value, "08b")[::-1] for value in data) + "1" + "0" * 7 + "1" * 8
+            bits += "0" * (-len(bits) % 8)
+            return b"\0\6" + bytes(int(bits[at:at + 8][::-1], 2) for at in range(0, len(bits), 8))
+
+        def archive(content, checksum):
+            data = packed(content)
+            return (b"QP" + struct.pack("<HIII", 1, 16, 2, 0) + struct.pack("<I", 32) + b"HELLO.TXT".ljust(12, b"\0")
+                    + b"QD" + struct.pack("<HIHIBHHI", 0, len(data), 1, checksum, 32, 0x1001, 0x1C70, len(content)) + b"HELLO.TXT".ljust(13, b"\0") + data)
+
+        content = b"Hello from a Quarterdeck archive"
+        (self.root / "good.qip").write_bytes(archive(content, binascii.crc32(content)))
+        (self.root / "bad.qip").write_bytes(archive(content.replace(b"Hello", b"Hallo"), binascii.crc32(content)))
+        # The strict reader, and the one that takes the archives it refuses.
+        for reader in ("quarterdeckqp", "qip2"):
+            with self.subTest(reader=reader):
+                self.run_xfu("x", "good.qip", "-oout-" + reader, "--reader", reader)
+                self.assertEqual(self.files("out-" + reader), {"HELLO.TXT": content})
+                self.run_xfu("t", "bad.qip", "--reader", reader, expected=1)
+                self.run_xfu("x", "bad.qip", "-obad-" + reader, "--reader", reader, expected=1)
+                self.assertEqual(self.files("bad-" + reader), {})
 
 
 if __name__ == "__main__":

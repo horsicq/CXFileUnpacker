@@ -1,5 +1,6 @@
 """Run native integration checks against an already built xfu executable."""
 
+import base64
 import gzip
 import io
 import json
@@ -1394,6 +1395,147 @@ class ArchiveCompatibility(unittest.TestCase):
         self.assertEqual({p.name: p.read_bytes() for p in out.iterdir()},
                          {"README": self.payload, "MAKEFILE": b"all:\n", "NOTES.TXT": b"note"})
 
+    @staticmethod
+    def make_iso(primary, joliet=None, escape=b"%/E", spoil=None):
+        """An ISO 9660 image. Each tree is a list of (path, Rock Ridge name or
+        None, content number); a path that ends in '/' is a folder and comes
+        before what is in it. Contents: bytes(65 + number) * (number + 1).
+        spoil names the tree ("primary", "joliet") whose records are broken."""
+        sector = 2048
+
+        def both(value, size):
+            return value.to_bytes(size, "little") + value.to_bytes(size, "big")
+
+        def record(extent, size, flags, identifier, extra=b""):
+            body = (b"\0" + both(extent, 4) + both(size, 4) + bytes(7) +
+                    bytes([flags, 0, 0]) + both(1, 2) + bytes([len(identifier)]) + identifier)
+            body += b"\0" * (len(identifier) % 2 == 0) + extra
+            body += b"\0" * (len(body) % 2 == 0)
+            return bytes([len(body) + 1]) + body
+
+        trees = [tree for tree in (primary, joliet) if tree is not None]
+        folders = [[""] + [path for path, _, _ in tree if path.endswith("/")] for tree in trees]
+        first = 16 + len(trees) + 1
+        extents, at = [], first
+        for names in folders:
+            extents.append({name: at + index for index, name in enumerate(names)})
+            at += len(names)
+        contents = {number: at + index for index, number in enumerate(sorted(
+            {number for tree in trees for path, _, number in tree if not path.endswith("/")}))}
+        end = at + len(contents)
+        blocks = b""
+        for index, tree in enumerate(trees):
+            for folder in folders[index]:
+                parent = folder[:folder.rstrip("/").rfind("/") + 1]
+                data = (record(extents[index][folder], sector, 2, b"\0") +
+                        record(extents[index][parent], sector, 2, b"\1"))
+                for path, rock_ridge, number in tree:
+                    leaf = path.rstrip("/")[len(folder):]
+                    if not path.startswith(folder) or path == folder or "/" in leaf:
+                        continue
+                    name = leaf.encode("utf-16-be", "surrogatepass") if index else leaf.encode("latin-1")
+                    extra = b""
+                    if rock_ridge is not None:
+                        extra = b"NM" + bytes([5 + len(rock_ridge), 1, 0]) + rock_ridge
+                    if path.endswith("/"):
+                        data += record(extents[index][path], sector, 2, name, extra)
+                    else:
+                        data += record(contents[number], number + 1, 0, name, extra)
+                if spoil == ("joliet" if index else "primary"):
+                    data += b"\x05"
+                blocks += data.ljust(sector, b"\0")
+        for number in contents:
+            blocks += (bytes([65 + number]) * (number + 1)).ljust(sector, b"\0")
+        image = bytes(16 * sector)
+        for index in range(len(trees)):
+            volume = bytearray(sector)
+            volume[0:7] = bytes([1 + index]) + b"CD001\1"
+            volume[80:88] = both(end, 4)
+            volume[120:128] = both(1, 2) + both(1, 2)
+            volume[128:132] = both(sector, 2)
+            volume[156:190] = record(extents[index][""], sector, 2, b"\0")
+            volume[881] = 1
+            if index:
+                volume[88:91] = escape
+            image += bytes(volume)
+        return image + b"\xffCD001\1".ljust(sector, b"\0") + blocks
+
+    def check_iso(self, name, image, expected):
+        """expected: path -> content number, as listed and as extracted."""
+        (self.root / name).write_bytes(image)
+        listing = self.run_xfu("l", name)
+        self.assertIn(name + ": ISO9660", listing.stdout)
+        self.run_xfu("t", name)
+        self.run_xfu("x", name, "-oout-" + name)
+        out = self.root / ("out-" + name)
+        found = {path.relative_to(out).as_posix(): path.read_bytes() for path in out.rglob("*") if path.is_file()}
+        self.assertEqual(found, {path: bytes([65 + number]) * (number + 1) for path, number in expected.items()})
+        for path in expected:
+            self.assertIn(path, listing.stdout)
+
+    def test_iso_joliet_names(self):
+        self.require("format", "iso9660", operation=0)
+        # The primary tree has 8.3 names; the Joliet tree has the real ones.
+        names = (("ANLEITUN.PDF;1", "Anleitung deutsch.pdf;1", "Anleitung deutsch.pdf"),
+                 ("CYR.TXT;1", "\u0427\u0438\u0442\u0430\u0439 \u043c\u0435\u043d\u044f.txt", "\u0427\u0438\u0442\u0430\u0439 \u043c\u0435\u043d\u044f.txt"),
+                 ("PCT.TXT;1", "100% done ~ v1;beta.txt", "100% done ~ v1;beta.txt"),
+                 ("EMOJI.TXT;1", "disc \U0001f4bf.txt;12", "disc \U0001f4bf.txt"),
+                 ("QUEST.TXT;1", "who? \u201cme\u201d <a|b>:*.txt", "who_ \u201cme\u201d _a_b___.txt"),
+                 ("NOEXT.;1", "no extension.;1", "no extension"),
+                 ("L" * 8 + ".TXT;1", "l" * 60 + ".txt;1", "l" * 60 + ".txt"))
+        primary = [(short, None, number) for number, (short, _, _) in enumerate(names)]
+        joliet = [(long, None, number) for number, (_, long, _) in enumerate(names)]
+        primary += [("PROGRAMF/", None, 0), ("PROGRAMF/SUBFOLDE/", None, 0), ("PROGRAMF/SUBFOLDE/README.TXT;1", None, 9)]
+        joliet += [("Program Files/", None, 0), ("Program Files/Sub Folder/", None, 0), ("Program Files/Sub Folder/Read me.txt;1", None, 9)]
+        expected = {name: number for number, (_, _, name) in enumerate(names)}
+        expected["Program Files/Sub Folder/Read me.txt"] = 9
+        for level, escape in enumerate((b"%/@", b"%/C", b"%/E")):
+            with self.subTest(escape=escape):
+                self.check_iso("joliet%d.iso" % level, self.make_iso(primary, joliet, escape), expected)
+        # Another supplementary volume is no Joliet one.
+        self.check_iso("other.iso", self.make_iso([("SHORT.TXT;1", None, 1)], [("long name.txt", None, 1)], b"%/G"), {"SHORT.TXT": 1})
+
+    def test_iso_rock_ridge_goes_before_joliet(self):
+        self.require("format", "iso9660", operation=0)
+        # Joliet names end after 64 characters, Rock Ridge ones do not.
+        long = b"a" * 90 + b".txt"
+        self.check_iso("both.iso", self.make_iso([("AAAAAAAA.TXT;1", long, 1)], [("a" * 60 + ".txt", None, 1)]),
+                       {long.decode("ascii"): 1})
+        # Names in an unknown 8-bit charset, or a member without a name: Joliet.
+        self.check_iso("latin.iso", self.make_iso([("BR.TXT;1", b"Br\xfcder.txt", 1)], [("Br\u00fcder.txt", None, 1)]), {"Br\u00fcder.txt": 1})
+        self.check_iso("part.iso", self.make_iso([("ONE.TXT;1", b"first file.txt", 1), ("TWO.TXT;1", None, 2)],
+                                                 [("first file.txt", None, 1), ("second file.txt", None, 2)]),
+                       {"first file.txt": 1, "second file.txt": 2})
+
+    def test_iso_trees_that_differ(self):
+        self.require("format", "iso9660", operation=0)
+        # Nothing is lost: a file that only the primary tree names is kept,
+        # and one damaged tree leaves the other.
+        short = [("ONE.TXT;1", None, 1), ("DIR/", None, 0), ("DIR/HIDDEN.BIN;1", None, 5)]
+        long = [("File number one.txt", None, 1), ("The folder/", None, 0), ("The folder/Only here.txt", None, 3)]
+        self.check_iso("differ.iso", self.make_iso(short, long), {"File number one.txt": 1, "The folder/Only here.txt": 3, "DIR/HIDDEN.BIN": 5})
+        self.check_iso("spoilt.iso", self.make_iso(short, long, spoil="joliet"), {"ONE.TXT": 1, "DIR/HIDDEN.BIN": 5})
+        self.check_iso("rescue.iso", self.make_iso(short, long, spoil="primary"), {"File number one.txt": 1, "The folder/Only here.txt": 3})
+        self.check_iso("empty.iso", self.make_iso(short, []), {"ONE.TXT": 1, "DIR/HIDDEN.BIN": 5})
+
+    def test_iso_names_that_clash_between_the_trees(self):
+        self.require("format", "iso9660", operation=0)
+        # Every member gets a path of its own: also when the name made for it
+        # is taken, and when its folder is a file in the other tree.
+        cases = {
+            "suffix": ([("Z0.BIN", None, 5), ("A.TXT", None, 6)], [("A.TXT", None, 0), ("A.TXT~xx-00000003", None, 1)], {0, 1, 5, 6}),
+            "folder": ([("FOO/", None, 0), ("FOO/X.BIN", None, 5), ("FOO/Y.BIN", None, 6), ("BAR.TXT", None, 1)], [("FOO", None, 1)], {1, 5, 6}),
+            "literal": ([("ONE.TXT", None, 0), ("TWO.TXT", None, 1), ("THREE.TXT", None, 2)],
+                        [("README.TXT~xx-00000002", None, 0), ("readme.txt", None, 1), ("README.TXT", None, 2)], {0, 1, 2}),
+        }
+        for name, (short, long, numbers) in cases.items():
+            with self.subTest(name=name):
+                (self.root / (name + ".iso")).write_bytes(self.make_iso(short, long))
+                self.run_xfu("x", name + ".iso", "-oclash-" + name)
+                out = self.root / ("clash-" + name)
+                self.assertEqual(sorted(path.read_bytes() for path in out.rglob("*") if path.is_file()),
+                                 sorted(bytes([65 + number]) * (number + 1) for number in numbers))
+
     def test_zstd_stream_over_its_reader_limit_is_not_damaged(self):
         self.require("filter", "zstd", operation=0)
         # A valid zstd frame of 8193 RLE blocks of 128 KiB decodes to just
@@ -1744,16 +1886,21 @@ class ArchiveCompatibility(unittest.TestCase):
                      success=False)
 
     def test_extraction_rejects_path_traversal(self):
+        # On Windows a drive is a folder like any other ("C:/x" is written as
+        # C_/x below the output folder); elsewhere the path has a root.
         absolute = (self.root / "escaped.txt").as_posix()
         for member in ("../escaped.txt", absolute, "folder/../../escaped.txt"):
             with self.subTest(member=member):
+                below = member is absolute and sys.platform.startswith("win")
                 archive = self.root / "traversal.tar"
                 with tarfile.open(archive, "w") as output:
                     entry = tarfile.TarInfo(member)
                     entry.size = len(self.payload)
                     output.addfile(entry, io.BytesIO(self.payload))
-                self.run_xfu("x", archive.name, "--reader", "native", "-oextract", success=False)
+                self.run_xfu("x", archive.name, "--reader", "native", "-oextract", success=below)
                 self.assertFalse((self.root / "escaped.txt").exists())
+                if below:
+                    self.assertTrue((self.root / "extract" / absolute.replace(":", "_")).is_file())
 
     def test_text_is_not_an_archive(self):
         texts = {
@@ -1797,12 +1944,12 @@ class ArchiveCompatibility(unittest.TestCase):
                 self.assertIn("cannot open missing.tar.gz", result.stdout + result.stderr)
 
     def test_unsafe_member_path_is_one_failed_line(self):
-        # ':' names a drive or a stream on Windows only: elsewhere it is an
-        # ordinary character of a name, and such a member is extracted.
+        # ':' cannot be part of a name on Windows, where '_' is written for
+        # it; elsewhere it is an ordinary character.
         windows = sys.platform.startswith("win")
-        unsafe = ("../escaped.txt", "/rooted.txt") + (("a:b.txt",) if windows else ())
+        unsafe = ("../escaped.txt", "/rooted.txt")
         with tarfile.open(self.root / "unsafe.tar", "w") as output:
-            for member in ("ok.txt", "a:b.txt") + unsafe[:2]:
+            for member in ("ok.txt", "a:b.txt") + unsafe:
                 entry = tarfile.TarInfo(member)
                 entry.size = len(self.payload)
                 output.addfile(entry, io.BytesIO(self.payload))
@@ -1813,9 +1960,91 @@ class ArchiveCompatibility(unittest.TestCase):
             with self.subTest(member=member):
                 self.assertEqual([line for line in lines if member in line],
                                  ["  %s -- FAILED (unsafe member path)" % member])
-        self.assertIn("4 member(s), %d failed" % len(unsafe), lines)
+        self.assertIn("  a:b.txt -- saved as a_b.txt" if windows else "  a:b.txt", lines)
+        self.assertIn("4 member(s), 2 failed", lines)
         self.assertEqual(sorted(p.name for p in (self.root / "extract").rglob("*")),
-                         ["ok.txt"] if windows else ["a:b.txt", "ok.txt"])
+                         ["a_b.txt" if windows else "a:b.txt", "ok.txt"])
+
+    # A character that Windows allows in no file name, and what is written.
+    FORBIDDEN = (("a:b.txt", "a_b.txt"), ("q?.txt", "q_.txt"), ("s*r.txt", "s_r.txt"), ('d"q.txt', "d_q.txt"),
+                 ("l<t.txt", "l_t.txt"), ("g>t.txt", "g_t.txt"), ("p|e.txt", "p_e.txt"), ("Icon\r", "Icon_"),
+                 ("dir:x/in?ner.txt", "dir_x/in_ner.txt"), ("C:\\win\\s.ini", "C_/win/s.ini"), ("plain.txt", "plain.txt"))
+
+    def make_zip(self, name, members):
+        with zipfile.ZipFile(self.root / name, "w") as output:
+            for member, data in members:
+                entry = zipfile.ZipInfo("x")
+                entry.filename = member
+                output.writestr(entry, data)
+
+    @unittest.skipUnless(sys.platform.startswith("win"), "such names are ordinary elsewhere")
+    def test_characters_windows_forbids_are_written_as_underscores(self):
+        members = [(name, name.encode()) for name, _ in self.FORBIDDEN]
+        expected = {saved: name.encode() for name, saved in self.FORBIDDEN}
+        for archive, make in (("n.tar", self.make_tar), ("n.zip", self.make_zip), ("n.cpio", self.make_newc)):
+            with self.subTest(archive=archive):
+                make(archive, members)
+                self.run_xfu("t", archive)
+                result = self.run_xfu("x", archive, "-oout-" + archive)
+                output = self.root / ("out-" + archive)
+                self.assertEqual({p.relative_to(output).as_posix(): p.read_bytes() for p in output.rglob("*") if p.is_file()}, expected)
+                self.assertIn("  q?.txt -- saved as q_.txt\n", result.stdout)
+                self.assertIn("  plain.txt\n", result.stdout)
+                # Extracted again over its own files, nothing is numbered.
+                self.run_xfu("x", archive, "-oout-" + archive)
+                self.assertEqual(len([p for p in output.rglob("*") if p.is_file()]), len(expected))
+
+    @unittest.skipUnless(sys.platform.startswith("win"), "such names are ordinary elsewhere")
+    def test_names_that_become_equal_keep_every_member(self):
+        members = [(name, name.encode()) for name in ("a?b.txt", "a*b.txt", "a_b.txt", "d:d/x.txt", "d?d/x.txt")]
+        for archive, make in (("e.tar", self.make_tar), ("e.zip", self.make_zip), ("e.cpio", self.make_newc)):
+            with self.subTest(archive=archive):
+                make(archive, members)
+                self.run_xfu("x", archive, "-oout-" + archive)
+                output = self.root / ("out-" + archive)
+                self.assertEqual({p.relative_to(output).as_posix(): p.read_bytes() for p in output.rglob("*") if p.is_file()},
+                                 {"a_b.txt": b"a?b.txt", "a_b_2.txt": b"a*b.txt", "a_b_3.txt": b"a_b.txt",
+                                  "d_d/x.txt": b"d:d/x.txt", "d_d/x_2.txt": b"d?d/x.txt"})
+
+    # One solid block: q?.txt "one", q*.txt "two", name.txt
+    # "three", NAME.TXT "four". Its reader writes the block at once.
+    SOLID_7Z = (
+        "N3q8ryccAASif50wFAAAAAAAAACWAAAAAAAAAPi9LgsAN5uI1KrpZvbJDR/H2BO75idyQAEEBgABCRQABwsBAAEjAwEBBV0AEAAA"
+        "DA8ACA0ECQMDBQoB8YZsemaKyhH12MVGfWbBkAAABQQZBAAAAAARQQBxAD8ALgB0AHgAdAAAAHEAKgAuAHQAeAB0AAAAbgBhAG0A"
+        "ZQAuAHQAeAB0AAAATgBBAE0ARQAuAFQAWABUAAAAFRIBACAAAAAgAAAAIAAAACAAAAAAAA==")
+
+    @unittest.skipUnless(sys.platform.startswith("win"), "the four names differ elsewhere")
+    def test_solid_7z_keeps_members_with_one_path(self):
+        (self.root / "solid.7z").write_bytes(base64.b64decode(self.SOLID_7Z))
+        expected = {"q_.txt": b"one", "q__2.txt": b"two", "name.txt": b"three", "NAME_2.TXT": b"four"}
+        for replaced in (0, 4):
+            with self.subTest(replaced=replaced):
+                result = self.run_xfu("x", "solid.7z", "-oout")
+                self.assertEqual({p.name: p.read_bytes() for p in (self.root / "out").iterdir()}, expected)
+                self.assertEqual(result.stdout.count("replaced an existing file"), replaced, result.stdout)
+
+    # As above: a.txt "one", A.TXT "two", a_2.txt "three".
+    NUMBERED_7Z = (
+        "N3q8ryccAATegOtFEAAAAAAAAAB6AAAAAAAAADjSAToAN5uI1KrpZvbJDRxuqUe/AQQGAAEJEAAHCwEAASMDAQEFXQAQAAAMCwAI"
+        "DQMJAwMKAfGGbHpmisoR9djFRgAABQMZCQAAAAAAAAAAABEpAGEALgB0AHgAdAAAAEEALgBUAFgAVAAAAGEAXwAyAC4AdAB4AHQA"
+        "AAAVDgEAIAAAACAAAAAgAAAAAAA=")
+
+    @unittest.skipUnless(sys.platform.startswith("win"), "the names differ elsewhere")
+    def test_solid_7z_numbers_no_member_onto_a_later_one(self):
+        (self.root / "numbered.7z").write_bytes(base64.b64decode(self.NUMBERED_7Z))
+        self.run_xfu("x", "numbered.7z", "-oout")
+        self.assertEqual({p.name: p.read_bytes() for p in (self.root / "out").iterdir()},
+                         {"a.txt": b"one", "A_2.TXT": b"two", "a_2_2.txt": b"three"})
+
+    def test_solid_7z_does_not_replace_itself(self):
+        # The archive has the name of its third member, and its folder is the
+        # output folder: a solid block is written at once, but not that file.
+        archive = self.root / "a_2.txt"
+        archive.write_bytes(base64.b64decode(self.NUMBERED_7Z))
+        result = self.run_xfu("x", "a_2.txt", "-o.", success=False)
+        self.assertIn("a_2.txt -- FAILED (it would replace the archive)", result.stdout + result.stderr)
+        self.assertEqual(archive.read_bytes(), base64.b64decode(self.NUMBERED_7Z))
+        self.assertEqual((self.root / "a.txt").read_bytes(), b"one")
 
     def test_executable_without_reader_is_not_an_archive(self):
         program = self.root / "program.bin"
@@ -2888,16 +3117,18 @@ class ArchiveCompatibility(unittest.TestCase):
 
     def test_test_says_why_tar_and_cpio_refuse_a_name(self):
         # Their readers refuse an unsafe name in Test too, as Extract does.
-        members = [("a\x1b[31mred.txt", b"hi\n"), ("b\x07bell.txt", b"hi\n"), ("ok.txt", b"hi\n")]
+        # On Windows '_' is written for a control character.
+        control = "OK" if sys.platform.startswith("win") else "FAILED (unsafe member path)"
+        members = [("a\x1b[31mred.txt", b"hi\n"), ("../b\x07bell.txt", b"hi\n"), ("ok.txt", b"hi\n")]
         self.make_tar("names.tar", members)
         self.make_newc("names.cpio", members)
         for archive in ("names.tar", "names.cpio"):
             with self.subTest(archive=archive):
                 result = self.run_xfu("t", archive, "--verbose", success=False)
-                self.assertIn("a\\x1B[31mred.txt -- FAILED (unsafe member path)\n", result.stdout)
-                self.assertIn("b\\x07bell.txt -- FAILED (unsafe member path)\n", result.stdout)
+                self.assertIn("a\\x1B[31mred.txt -- %s\n" % control, result.stdout)
+                self.assertIn("../b\\x07bell.txt -- FAILED (unsafe member path)\n", result.stdout)
                 self.assertIn("ok.txt -- OK\n", result.stdout)
-                self.assertIn("3 member(s), 2 failed", result.stderr)
+                self.assertIn("3 member(s), %d failed" % (1 if control == "OK" else 2), result.stderr)
 
     def test_test_gives_a_data_failure_no_name_reason(self):
         self.require("format", "cpio_crc", operation=0)

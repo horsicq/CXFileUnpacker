@@ -59,6 +59,9 @@ own type or reader (`--reader "sfx arc"`) to get the archive itself, named like
 `0000-payload.arc`. A package with several inner archives, such as SFX ARCV2 or
 SoftPaq 4, still lists them as members.
 
+A ZIP self-extractor that is cut (a download that stopped) gives the members
+ahead of the cut, with exit code `1`.
+
 If extraction produces another archive, open it separately. For example,
 for a PyInstaller payload with the member name `PYZ.pyz`:
 

@@ -495,6 +495,32 @@ last whole Block. When `t` or `x` reads such a member, the archive's line
 says so instead: `<path>: incomplete archive; members before the cut were
 read without a checksum`. A stream that fails a check, or that its decoder
 finds invalid, before the cut is damaged, not cut, and is not read.
+
+Other cut files are read the same way. A ZIP that stops inside a member, alone
+or behind a self-extractor's program, gives the members ahead of the cut and
+`incomplete archive; showing recovered members`, exit code `1`. An ISO 9660 or
+raw CD image that is cut lists every member its directories still name; those
+behind the cut fail.
+
+A raw CD image (`.bin` with 2352-byte sectors) with one data track is read
+down to the file system or archive in it; `--reader rawcd` gives `image.iso`
+instead. An image with audio tracks lists its tracks. The error
+detection codes of its sectors are not checked: patched images are often left
+with old ones.
+
+A disk image with an MBR or GPT partition table and one partition is read down
+to the files in it; `--reader mbr` (or `gpt`) gives `partition1` instead.
+Several partitions are listed as members. When the image ends before a
+partition does, what is left of it is extracted and the exit code is `1`.
+
+A yEnc file of which a part is damaged or missing gives the parts that are
+intact, and exit code `1`.
+
+A mailbox (mbox) gives each message as `msgN-message.eml` and then its parts;
+one whose parts cannot be decoded adds `msgN-parts.damaged`, which fails. A
+message is taken for the next one only behind a `From ` line with a time and
+in front of mail headers. Files that a letter carries in its text, uuencoded or
+xxencoded, are members too.
 There is no `e` command because the library's extraction API preserves stored
 paths.
 `x` writes below the output folder, which, like the folders above it, may be a
@@ -518,16 +544,20 @@ example `name -- FAILED (a folder is in the way)`, `(permission
 denied)`, `(path too long)`, `(a link is in the way)`, `(unsafe member path)`,
 `(no room for a temporary copy)` (a 7-Zip folder is decoded into one first)
 or `(encrypted; a password is needed)`. A member path is unsafe when it is
-absolute or has a `..` component or a control character. A TAR or CPIO
+absolute or has a `..` component or, on Linux and macOS, a control character
+(on every system the DEL character). A TAR or CPIO
 member that holds data is a file even when its name ends in `\`: it fails
 (`name -- FAILED (the name ends in a separator)`) and no folder is made for
 it (a trailing `/` makes a folder, as old `tar` writers stored one). `:` is
 an ordinary character of a name on Linux and macOS (`9:00-notes.txt`, `a:b`),
 where such
-a member is extracted as it is named; on Windows, where `:` names a drive or
-a file's stream, it makes the path unsafe (Base64 and uuencoded envelopes
-name their member after the part of the stored name that follows its last
-`/`, `\` or `:`).
+a member is extracted as it is named. On Windows no file name can hold
+`< > : " | ? *` or a control character: `_` is written for each, and the
+member's line says so (`a:b.txt -- saved as a_b.txt`). A drive becomes a folder
+this way (`C:\x.ini` is saved as `C_\x.ini` below the output folder), and names
+that become equal are numbered as above. (Base64 and uuencoded envelopes name
+their member after the part of the stored name that follows its last `/`, `\`
+or `:`.)
 
 Add `--force` to `x` to keep the bytes of a member that decoded before its
 stream failed a check. The member's line says `PARTIAL`, with the bytes kept
