@@ -32,15 +32,14 @@ def pack_member(plain, method):
     return bytes([method]) + PROPS + packed
 
 
-def make_archive(entries, bad_crc=False, document_code=DOC_CODE):
-    header = bytearray(0x58)
-    header[:8] = b"xdf5ebt\0"
-    if document_code is not None:
-        code = document_code.encode("ascii")
-        assert len(code) <= 18
-        struct.pack_into("<I", header, 0x08, len(code) + 1)
-        header[0x0c:0x0c + len(code) + 1] = code + b"\0"
-    struct.pack_into("<I", header, 0x1f, len(entries))
+def make_archive(entries, bad_crc=False, document_code=DOC_CODE, text=b"GSxZBK363jNJ0L3U0qs!1M0W"):
+    # The fields after the document code move with its length: the member
+    # count 4 bytes after it, the text length 0x39 and the text 0x3D.
+    code = b"" if document_code is None else document_code.encode("ascii") + b"\0"
+    fields = bytearray(0x3d)
+    struct.pack_into("<III", fields, 0, 0, len(entries), 5)
+    struct.pack_into("<I", fields, 0x39, len(text))
+    header = b"xdf5ebt\0" + struct.pack("<I", len(code)) + code + bytes(fields) + text
     directory = bytearray()
     payload = bytearray()
     for i, (name, plain, method) in enumerate(entries):
@@ -149,7 +148,8 @@ def main():
             assert (output / (DOC_CODE + "/1/1.ebt")).read_bytes() == page
             assert (output / DOC_CODE / name).read_bytes() == b"original"
             assert (output / (DOC_CODE + "/ebt.txt")).read_bytes() == b"sibling"
-        for code, label in (("001234567890123456", "leading"),
+        for code, label in (("001234567890123456", "leading"), ("17916420283", "eleven"),
+                            ("286797006390", "twelve"), ("1234567890123", "thirteen"),
                             (None, "missing"), ("", "empty"), ("../bad", "invalid")):
             source.write_bytes(make_archive([("docSrc.xml", b"metadata", 0)],
                                             document_code=code))
