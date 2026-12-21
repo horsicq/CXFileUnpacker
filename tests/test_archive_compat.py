@@ -777,6 +777,57 @@ class ArchiveCompatibility(unittest.TestCase):
         self.run_xfu("x", "case.tar", "-ocase")
         self.assertEqual(sorted(files(self.root / "case").values()), [b"M2", b"m1"])
 
+    def test_tar_names_in_other_encodings(self):
+        self.require("format", "tar", operation=0)
+
+        def write(file_name, members, mode="w"):
+            with tarfile.open(self.root / file_name, mode, format=tarfile.USTAR_FORMAT, encoding="utf-8", errors="surrogateescape") as output:
+                for name, value in members:
+                    entry = tarfile.TarInfo(name.decode("utf-8", "surrogateescape"))
+                    if isinstance(value, tuple):
+                        entry.type, entry.linkname = tarfile.LNKTYPE, value[0].decode("utf-8", "surrogateescape")
+                        output.addfile(entry)
+                    else:
+                        entry.size = len(value)
+                        output.addfile(entry, io.BytesIO(value))
+
+        def files(file_name):
+            folder = file_name.replace(".", "_")
+            self.run_xfu("x", file_name, "-o" + folder)
+            root = self.root / folder
+            return {path.relative_to(root).as_posix(): path.read_bytes() for path in root.rglob("*") if path.is_file()}
+
+        # The names of an archive decide together what they are encoded in.
+        russian = ["\u0424\u0430\u0439\u043b.txt", "\u041d\u043e\u0432\u0430\u044f \u043f\u0430\u043f\u043a\u0430/\u041e\u0442\u0447\u0435\u0442 1.doc", "README"]
+        western = ["\u00dcbersicht.txt", "Gr\u00f6\u00dfe/sch\u00f6n.txt", "caf\u00e9"]
+        for names, encodings in ((russian, ("cp1251", "koi8_r", "cp866", "iso8859_5", "utf-8")), (western, ("cp1252", "cp850", "utf-8"))):
+            for encoding in encodings:
+                for suffix, mode in ((".tar", "w"), (".tar.gz", "w:gz")):
+                    with self.subTest(encoding=encoding, suffix=suffix):
+                        write(encoding + suffix, [(name.encode(encoding), name.encode("utf-8")) for name in names], mode)
+                        self.assertEqual(files(encoding + suffix), {name: name.encode("utf-8") for name in names})
+                        (self.root / (encoding + suffix)).unlink()
+                        shutil.rmtree(self.root / (encoding + suffix).replace(".", "_"))
+        # A hard link finds its target.
+        first, second = russian[0].encode("cp1251"), "\u0421\u0441\u044b\u043b\u043a\u0430.txt".encode("cp1251")
+        write("link.tar", [(first, b"data"), (second, (first,))])
+        self.assertEqual(set(files("link.tar").values()), {b"data"})
+        self.assertEqual(len(files("link.tar")), 2)
+        # One name in two encodings is two files.
+        write("two.tar", [("\u00e9.txt".encode("utf-8"), b"utf-8"), ("\u00e9.txt".encode("latin-1"), b"latin-1")])
+        two = files("two.tar")
+        self.assertEqual(two["\u00e9.txt"], b"utf-8")
+        self.assertEqual(sorted(two.values()), [b"latin-1", b"utf-8"])
+        # Whatever the bytes are, all files come out.
+        names = [b"%d_" % value + bytes((value,)) for value in range(0x80, 0x100)]
+        write("bytes.tar", [(name, name) for name in names])
+        self.assertEqual(sorted(files("bytes.tar").values()), sorted(names))
+        # A UTF-8 name that was cut inside its last letter keeps the others.
+        write("cut.tar", [(b"a" + ("\u0436" * 50).encode("utf-8")[:98], b"cut")])
+        (name, data), = files("cut.tar").items()
+        self.assertTrue(name.startswith("a" + "\u0436" * 49), ascii(name))
+        self.assertEqual(data, b"cut")
+
     def test_tar_symlinks_to_any_target_are_placeholders(self):
         self.require("format", "tar", operation=0)
         # A symbolic link's target is a path from its own folder and is never

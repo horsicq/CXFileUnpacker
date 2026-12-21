@@ -538,7 +538,13 @@ only in letter case count as one path on Windows. Formats whose reader numbers
 such members itself keep its names. In a TAR, plain or compressed, a later copy
 of a member is an update, as `tar -r` and `tar -u` add them: it replaces the
 earlier one (`a.txt -- replaced the earlier copy in this archive`), unless it is
-damaged or cut. Only names that differ are numbered there. The GUI and TUI
+damaged or cut. Only names that differ are numbered there. A TAR does not say
+how its names are encoded. Names that are not UTF-8 are read in the encoding
+that all of them together look like: Windows-1251, KOI8, CP866 or ISO 8859-5
+for Russian and Ukrainian, else Windows-1252 or CP850. The guess can be wrong
+when there are only one or two short names, and names in other scripts, such as
+Japanese in Shift-JIS, are not readable then; the files themselves are always
+extracted. The GUI and TUI
 extract the same way, and their log shows the same lines. A member path or
 name longer than the system takes fails, leaving
 no folders made for it. A member that fails says why when that is known, for
