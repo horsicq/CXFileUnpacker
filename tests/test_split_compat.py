@@ -70,7 +70,7 @@ class SplitCompatibility(unittest.TestCase):
     def test_capability_is_library_read_and_create(self):
         report = self.run_xfu("--capabilities")
         self.assertRegex(report.stdout, r"(?m)^native split read=partial create=yes$")
-        self.assertRegex(report.stdout, r"(?m)^native sevenzip_engine read=no create=no$")
+        self.assertNotRegex(report.stdout, r"(?m)^native sevenzip_engine ")  # no 7-Zip engine in xfu
 
     def test_suffix_creation_raw_bytes_and_roundtrip(self):
         self.run_xfu("a", "joined.001", "source.bin", "--volume-size=64K")

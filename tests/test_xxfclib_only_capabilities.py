@@ -23,10 +23,12 @@ RETAINED_WRITERS = (
     "7zip", "zip", "tar", "wim", "gzip", "bzip2", "xz", "zstd",
     "pea", "freearc", "split",
 )
-HELPER_ONLY_FORMATS = (
-    "paq8", "paq8f", "paq8jd", "paq8l", "paq8o",
-    "lpaq1", "lpaq5", "lpaq8", "quad", "sevenzip_engine", "upx",
-)
+# Codecs that only the removed helper programs decoded: now native, partly native or unsupported.
+NATIVE_CODEC_READERS = {
+    "paq8": "partial", "paq8l": "partial",  # stored (-0) streams
+    "paq8f": "no", "paq8jd": "no", "paq8o": "no",
+    "lpaq1": "yes", "lpaq5": "yes", "lpaq8": "yes", "quad": "yes", "upx": "yes",
+}
 HELPER_READER_NAMES = ("sevenzip", "7zip-engine", "garbro:any")
 EXPECTED_CAPABILITIES = {
     "7zip": ("partial", True),
@@ -100,10 +102,11 @@ class XxfclibOnlyCapabilities(unittest.TestCase):
                 self.assertIn(name, self.native, self.report)
                 self.assertTrue(self.native[name][1], self.report)
 
-    def test_helper_only_readers_are_disabled(self):
-        for name in HELPER_ONLY_FORMATS:
+    def test_former_helper_codecs_are_reported_as_native(self):
+        for name, read in NATIVE_CODEC_READERS.items():
             with self.subTest(format=name):
-                self.assertEqual(self.native.get(name), ("no", False), self.report)
+                self.assertEqual(self.native.get(name), (read, False), self.report)
+        self.assertNotIn("sevenzip_engine", self.native, self.report)
 
     def test_explicit_helper_reader_aliases_are_rejected(self):
         created = self.run_xfu(

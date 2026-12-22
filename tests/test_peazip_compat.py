@@ -75,11 +75,12 @@ class PeaZipCompatibility(unittest.TestCase):
             self.assertEqual(self.native[name], ("partial", True))
         self.assertEqual(self.native.get("zpaq"), ("partial", False))
         self.assertEqual(self.native.get("split"), ("partial", True))
-        for name in ("paq8", "quad", "lpaq1", "lpaq5", "lpaq8", "upx"):
-            self.assertEqual(self.native.get(name), ("no", False), self.report)
+        for name in ("quad", "lpaq1", "lpaq5", "lpaq8", "upx"):
+            self.assertEqual(self.native.get(name), ("yes", False), self.report)
+        self.assertEqual(self.native.get("paq8"), ("partial", False), self.report)
         for name in ("balz", "bcm"):
             self.assertEqual(self.native.get(name), ("partial", False))
-        self.assertEqual(self.native.get("sevenzip_engine"), ("no", False))
+        self.assertNotIn("sevenzip_engine", self.native, self.report)
 
     def test_brotli_suffix_default_and_explicit_selectors(self):
         self.run_xfu("a", "default.br", "alpha.txt")
