@@ -592,7 +592,9 @@ distinguishable from a whole one without parsing the log text.
 
 The `a` command creates an archive and replaces an existing archive of a
 supported format. Common writable formats include 7z, ZIP, TAR, compressed TAR, raw GZIP,
-BZIP2 and XZ streams, CPIO and stored WIM. The native writers also support
+BZIP2 and XZ streams, CPIO and WIM. A WIM is stored by default;
+`--compression=xpress`, `lzx` or `lzms` compresses it, and
+`--compression-level=1..100` sets the effort (0 or no level means 50). The native writers also support
 formats such as ISO 9660 and XAR. PEA, FreeArc and numbered split volumes use
 separate writers with their own input and output rules. See the
 [archive matrix](ARCHIVE_FORMATS.md) and run `xfu --capabilities` for the
@@ -619,10 +621,10 @@ written over in place: the complete archive is built aside first, but a
 failure during that copy (a full disk, for example) leaves the archive there
 damaged, and the run says so. A device or FIFO is written directly; when that
 is standard output itself (`/dev/stdout`), the log goes to standard error.
-WIM creation defaults to stored data. The xxfclib-only build rejects XPRESS,
-LZX and LZMS because those methods require a separate compressor process.
-External 7-Zip, media, GARbro, UPX, UHARC, filesystem and codec helper
-processes are disabled; native xxfclib readers and writers stay available.
+WIM creation defaults to stored data; XPRESS, LZX and LZMS use the native
+encoders in xxfclib. No external helper process is started: 7-Zip, UPX,
+UHARC, LIT and the codecs run natively, media files are split into container
+parts, and BeOS BFS, AtheOS and ReFS volumes show only their details.
 
 xxfclib determines which formats can be read and the limitations of each
 reader.

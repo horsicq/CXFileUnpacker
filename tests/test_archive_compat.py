@@ -551,6 +551,26 @@ class ArchiveCompatibility(unittest.TestCase):
                              "--compression=" + method)
                 self.check_round_trip(archive)
 
+    def test_wim_compression_methods(self):
+        self.assertRegex(self.report, r"(?m)^\s*native\s+wim\s+read=\S+\s+create=yes")
+        payload = self.payload * 2000
+        (self.root / "wim-input.txt").write_bytes(payload)
+        stored = None
+        for method, level in (("stored", None), ("xpress", None), ("lzx", None), ("lzms", None),
+                              ("xpress", "1"), ("lzx", "100")):
+            with self.subTest(compression=method, level=level):
+                archive = "wim-" + method + ("-" + level if level else "") + ".wim"
+                options = ["--compression=" + method] + (["--compression-level=" + level] if level else [])
+                self.run_xfu("a", archive, "wim-input.txt", "--format=wim", *options)
+                size = (self.root / archive).stat().st_size
+                if method == "stored":
+                    stored = size
+                else:
+                    self.assertLess(size, stored)
+                self.check_round_trip(archive, expected=payload)
+        self.run_xfu("a", "wim-bad-level.wim", "wim-input.txt", "--format=wim",
+                     "--compression=stored", "--compression-level=5", success=False)
+
     def test_pwb_binary_read_option(self):
         self.require("format", "cpio_pwb")
         self.run_xfu("a", "pwb.cpio", "alpha.txt", "--format=cpio_pwb")

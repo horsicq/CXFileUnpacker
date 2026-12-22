@@ -56,7 +56,7 @@ This table covers PeaZip's creation families rather than every filename suffix.
 | 7-Zip | Yes | Yes | Codec choices and solid/encryption options differ. |
 | ZIP / ZIPX | Yes | Yes | ZIPX is a ZIP variant, not a separate container. |
 | TAR and compressed TAR | Yes | Yes | Native writers; filter availability varies. |
-| WIM | Yes | Yes | Stored output only; XPRESS, LZX and LZMS creation is rejected. |
+| WIM | Yes | Yes | Stored by default; `--compression=xpress`, `lzx` or `lzms` compresses with the native encoders. |
 | GZIP, BZIP2, XZ | Yes | Yes | Single-file streams; use TAR for multiple files. |
 | Zstandard | Yes | Yes | Native stream writer. |
 | Brotli | Yes | No | The xxfclib build supplies a decoder, but no encoder. |

@@ -3530,7 +3530,7 @@ static VOID CALLBACK smoke_close_formats(HWND unused, UINT message, UINT_PTR tim
         state->valid = !IsWindowEnabled(state->owner) && GetWindow(dialog, GW_OWNER) == state->owner && copy && IsWindowEnabled(copy) &&
                        (GetWindowLongPtrW(edit, GWL_STYLE) & ES_READONLY) && wcsstr(body, L"Supported file types (xxfclib): ") && wcsstr(body, L"CPX4") &&
                        wcsstr(body, L"TAR.GZ") && wcsstr(body, L"Xamarin compressed assembly (XALZ)") && count > 1200 &&
-                       wcsstr(body, L"Archive creation: 7z, ZIP, TAR, GZIP, BZIP2, XZ, stored WIM") && lines == expected_lines;
+                       wcsstr(body, L"Archive creation: 7z, ZIP, TAR, GZIP, BZIP2, XZ, WIM (stored, XPRESS, LZX, LZMS)") && lines == expected_lines;
     }
     free(body);
     free(expected);

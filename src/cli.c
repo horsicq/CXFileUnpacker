@@ -678,7 +678,7 @@ static void usage(FILE *out, const char *program)
             "  --format=<name>  Creation format or variant (see --capabilities)\n"
             "  --filter=<name>  Creation filter, independent of the container\n"
             "  --options=<text>  Native writer options, or CPIO legacy read options\n"
-            "  --compression=<method>  ZIP/7z method; WIM supports stored\n"
+            "  --compression=<method>  ZIP/7z method; WIM: stored, xpress, lzx, lzms\n"
             "  --compression-level=<n>  Writer-specific compression level\n"
             "  --volume-size=<bytes>  Split part size; binary K/M/G suffixes accepted\n"
             "  --capabilities  List compiled read/create format and filter support\n"
