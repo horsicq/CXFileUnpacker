@@ -551,7 +551,13 @@ no folders made for it. A member that fails says why when that is known, for
 example `name -- FAILED (a folder is in the way)`, `(permission
 denied)`, `(path too long)`, `(a link is in the way)`, `(unsafe member path)`,
 `(no room for a temporary copy)` (a 7-Zip folder is decoded into one first)
-or `(encrypted; a password is needed)`. A member path is unsafe when it is
+or `(encrypted; a password is needed)`. When the format's reader gave its own
+reason, the line shows it, as in `sample.txt -- FAILED (KGB compression method 3
+is not supported (only stored archives can be extracted))` or `bigtext.txt --
+FAILED (UHARC PPM data is damaged; try --force to recover what is readable)`;
+`t --verbose` shows the same reason without the `--force` advice. The advice
+is added only when the reason says the data is damaged, never for an
+unsupported method, a password or a limit. A member path is unsafe when it is
 absolute or has a `..` component or, on Linux and macOS, a control character
 (on every system the DEL character). A TAR or CPIO
 member that holds data is a file even when its name ends in `\`: it fails
