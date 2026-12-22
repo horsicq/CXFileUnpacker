@@ -562,8 +562,13 @@ where such
 a member is extracted as it is named. On Windows no file name can hold
 `< > : " | ? *` or a control character: `_` is written for each, and the
 member's line says so (`a:b.txt -- saved as a_b.txt`). A drive becomes a folder
-this way (`C:\x.ini` is saved as `C_\x.ini` below the output folder), and names
-that become equal are numbered as above. (Base64 and uuencoded envelopes name
+this way (`C:\x.ini` is saved as `C_\x.ini` below the output folder). As in the
+Qt XFileUnpacker, every name of the path also loses its trailing dots and
+spaces (`trail.` is saved as `trail`, `dir./x.txt` as `dir/x.txt`; a name of
+dots only becomes `_`), and a device name gets `_` in front (`CON` is saved as
+`_CON`, `nul.txt` as `_nul.txt`; also PRN, AUX, CLOCK$, CONIN$, CONOUT$ and
+COM1-9/LPT1-9 with any extension). Names that become equal are numbered as
+above (`trail.` and `trail ` give `trail` and `trail_2`). (Base64 and uuencoded envelopes name
 their member after the part of the stored name that follows its last `/`, `\`
 or `:`.)
 
