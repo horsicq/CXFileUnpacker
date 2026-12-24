@@ -1020,12 +1020,13 @@ static int check_numbered_lha(const char *root) {
     state = (capture){0}; request = request_for(path, XFU_COMMAND_TEST, &state);
     CHECK(xfu_run(&request) == 1 && state.tests == 1 && !state.test_success);
     bytes[93] ^= 1;
-    /* A valid first member followed by a cut member remains a split series. */
+    /* A series that joins to an archive is read as that archive: here a valid
+     * first member, then a cut one, so it is incomplete. */
     memcpy(bytes + 96, h, 29); bytes[103] = 100;
     sum = 0; for (i = 98; i < 125; ++i) sum += bytes[i]; bytes[97] = (unsigned char)sum;
     CHECK(write_bytes(path, bytes, 130) && write_file(second, "end"));
     state = (capture){0}; request = request_for(path, XFU_COMMAND_LIST, &state);
-    CHECK(xfu_run(&request) == 0 && !strcmp(state.name, "numbered-lha"));
+    CHECK(xfu_run(&request) == 1 && state.entries == 1 && !strcmp(state.name, "a.txt"));
     CHECK(xx_io_file_remove_a(second));
     CHECK(write_file(path, "ordinary split payload"));
     state = (capture){0}; request = request_for(path, XFU_COMMAND_TEST, &state);

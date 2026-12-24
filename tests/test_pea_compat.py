@@ -201,7 +201,7 @@ class PeaCompatibility(unittest.TestCase):
         self.assertEqual(archive.read_bytes(), b"original")
         linked = self.root / "hardlink"
         try:
-            linked.hardlink_to(archive)
+            os.link(archive, linked)  # Path.hardlink_to needs Python 3.10.
         except OSError:
             self.skipTest("hard links unavailable")
         self.run_xfu("a", archive.name, linked.name, success=False)

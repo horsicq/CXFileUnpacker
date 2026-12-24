@@ -683,15 +683,30 @@ In password display text, `\\` represents a literal backslash and `\xHH`
 represents a control byte; the stored metadata retains the original value.
 Inferred folders have no stored record metadata.
 
-**Tools > Options...** opens xxwidgets' modal application options dialog with
-**Advanced archive metadata** and **Show operation log**. The dialog uses
-xxfclib's `xx_settings` through `xxwidgets::settings`. OK saves typed boolean
-settings; Cancel or Escape leaves them unchanged. The Advanced checkbox and
-log toggle use the same store. Preferences are restored at startup from the
-native per-user `horsicq` / `XFileUnpacker` settings (on Windows,
-`HKCU\Software\horsicq\XFileUnpacker`). The keys are `UI/Advanced` and
-`UI/OperationLog`. Other frontends expose an **Options...** button. Smoke tests
-use an isolated memory store.
+**Tools > Options...** opens xxwidgets' paged options dialog. OK saves every
+option; Cancel or Escape leaves them unchanged; Default restores the defaults.
+
+| Page | Option | Key | Default |
+|---|---|---|---|
+| Extracting | Extract into `<archive>.unp` next to the archive | `UI/ExtractBesideArchive` | on |
+| Extracting | Keep the readable part of damaged files | `UI/Force` | on |
+| Extracting | Fill in passwords found in the archive | `UI/AutofillPassword` | on |
+| Extracting | Show the extracted files in Finder when done (macOS) | `UI/ShowExtractedFolder` | off |
+| Window | Show all details of each file | `UI/Advanced` | off |
+| Window | Show the operation log | `UI/OperationLog` | off |
+| Window | Open the log when something goes wrong | `UI/LogOnError` | on |
+| Window | Remember recently opened archives (macOS) | `UI/RememberRecent` | on |
+
+The window's own checkboxes and the menu use the same store. Preferences are
+restored at startup from the native per-user `horsicq` / `XFileUnpacker`
+settings (on Windows, `HKCU\Software\horsicq\XFileUnpacker`). Other frontends
+expose an **Options...** button with the options they support in one list. Smoke
+tests use an isolated memory store.
+
+On macOS the menu bar also shows the archive or the extracted files in Finder,
+selects all files, finds a password, clears the log and lists the keyboard
+shortcuts. **Show all details** and **Keep damaged files** there are the
+**Advanced** and **Force** checkboxes of the other editions.
 
 **Help > About XFileUnpacker...** opens xxwidgets' reusable About dialog.
 The application supplies its icon, build version, description, copyright,

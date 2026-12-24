@@ -692,9 +692,9 @@ class NativeWriterTests(unittest.TestCase):
         lookalikes = [".xfu-0123abc-0.tmp", ".xfu-0123abcd-0.tmp.txt", ".xfu-0123ABCD-0.tmp",
                       ".xfu-0123abcd-1000.tmp", "a.xfu-0123abcd-0.tmp", ".xfu-native-0x1-2-3.tmp",
                       "x.xfu-native--1-0.tmp", "x.xfu-native-0x1-2-3.tmp.bak"]
-        if os.name == "nt":
+        if (folder / "KEPT.TXT").exists():
             # It is the same file as the lowercase stage name on a
-            # case-insensitive file system.
+            # case-insensitive file system (Windows, macOS).
             lookalikes.remove(".xfu-0123ABCD-0.tmp")
         for leaf in stages + lookalikes:
             (folder / leaf).write_bytes(b"partial archive\n")
@@ -1160,7 +1160,9 @@ class NativeWriterTests(unittest.TestCase):
                 self.run_xfu("x", output.name, "-o" + str(destination))
                 for name, data in files.items():
                     self.assertEqual((target / name).read_bytes(), data, name)
-                    self.assertEqual((destination / name).read_bytes(), data, name)
+                    # xfu escapes '%' and '~' in the names it extracts to.
+                    extracted = name.replace("%", "%25").replace("~", "%7E")
+                    self.assertEqual((destination / extracted).read_bytes(), data, name)
                 self.assertEqual(stat.S_IMODE(os.stat(target / "shin/deep/er/t.txt").st_mode), 0o750)
         text = (self.root / "shar.sh").read_bytes()
         self.assertIn(b"mkdir -p 'shin/deep/er'\n", text)
@@ -1182,6 +1184,13 @@ class NativeWriterTests(unittest.TestCase):
             self.assertEqual(archive.extractfile("alpha.txt").read(), self.payload)
         self.assertEqual(completed.stderr.decode().splitlines(),
                          ["  alpha.txt", "/dev/stdout: 1 file(s) as pax"])
+        # The same with standard output sent to a file.
+        with open(self.root / "sent.tar", "wb") as output:
+            completed = subprocess.run([str(EXECUTABLE), "a", "/dev/stdout", "alpha.txt", "--format=pax"],
+                                       cwd=self.root, stdout=output, stderr=subprocess.PIPE, timeout=60)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        with tarfile.open(self.root / "sent.tar") as archive:
+            self.assertEqual(archive.extractfile("alpha.txt").read(), self.payload)
 
     def test_a_walk_leaves_out_extraction_stages(self):
         folder = self.root / "walked"
@@ -1354,7 +1363,8 @@ class WriterFixesTests(unittest.TestCase):
                 self.run_xfu("x", name + ".Z", "-o" + str(out))
                 self.assertEqual([path.read_bytes() for path in out.iterdir()], [data])
                 for tool in (["gzip", "-dc"], ["uncompress", "-c"], ["bsdcat"]):
-                    if shutil.which(tool[0]) and (data or tool[0] != "bsdcat"):
+                    # macOS's gzip and uncompress, like bsdcat, refuse an empty stream.
+                    if shutil.which(tool[0]) and (data or (tool[0] != "bsdcat" and sys.platform != "darwin")):
                         completed = subprocess.run(tool, input=stream, capture_output=True,
                                                    timeout=60)
                         self.assertEqual((completed.returncode, completed.stdout), (0, data),

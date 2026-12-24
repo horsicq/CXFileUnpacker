@@ -742,6 +742,8 @@ static bool console_names_stdout(const char *path)
     return false;
 #else
     struct stat named, out;
+    /* macOS gives /dev/fd entries an identity of their own. */
+    if (path && (!strcmp(path, "/dev/stdout") || !strcmp(path, "/dev/fd/1"))) return true;
     return path && stat(path, &named) == 0 && fstat(STDOUT_FILENO, &out) == 0 && named.st_dev == out.st_dev && named.st_ino == out.st_ino;
 #endif
 }

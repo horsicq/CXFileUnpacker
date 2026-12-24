@@ -460,6 +460,9 @@ static int decode_progress_run(const char *source, const char *envelope,
     request.archive_format = "raw";
     request.archive_filter = "b64encode";
     CHECK(xfu_run(&request) == 0);
+    /* The pattern compresses to so little that a fast machine reads all of
+     * it between two polls; the numbers keep the stream long enough. */
+    CHECK(write_numbers(source, 32U * 1024U * 1024U));
     request = watch_request(&watch, XFU_COMMAND_ADD, outer);
     request.files = sources;
     request.file_count = 1;
@@ -538,8 +541,9 @@ static int extract_policy_checks(const char *root) {
     CHECK(write_fixture(outside, "outside\n"));
     CHECK(make_path(out, sizeof(out), linked, "out"));
     CHECK(make_path(path, sizeof(path), out, "a/b.txt"));
-    /* Outside a scope a link in the path is refused, as it always was. */
-    CHECK(!xx_io_create_dirs_a(path, false));
+    /* Outside a scope the path is the caller's own: a link in it is followed,
+     * as macOS needs for /tmp and /var. */
+    CHECK(xx_io_create_dirs_a(path, false));
     CHECK(xx_io_extract_errno() == 0);
     CHECK(xx_io_extract_begin(&scope, out));
     CHECK(xx_io_create_dirs_a(path, false));

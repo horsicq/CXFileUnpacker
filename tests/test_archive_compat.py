@@ -478,6 +478,24 @@ class ArchiveCompatibility(unittest.TestCase):
             self.run_xfu("x", "legacy.zip.gz", "-owrapped-legacy-zip")
             self.assertEqual((self.root / "wrapped-legacy-zip" / name).read_bytes(), self.payload)
 
+    def test_unflagged_utf8_zip_names(self):
+        # Info-ZIP on Unix and macOS writes UTF-8 names without the flag.
+        self.require("format", "zip", operation=0)
+        name = "caf\u00e9.txt"
+        raw = name.encode("utf-8")
+        for system, shown in ((3, name), (19, name), (0, raw.decode("cp437"))):
+            with self.subTest(system=system):
+                archive = self.root / ("unix-%d.zip" % system)
+                with zipfile.ZipFile(archive, "w") as output:
+                    info = zipfile.ZipInfo("cafXX.txt")
+                    info.create_system = system
+                    output.writestr(info, self.payload)
+                archive.write_bytes(archive.read_bytes().replace(b"cafXX.txt", raw))
+                self.assertIn(shown, self.run_xfu("l", archive.name).stdout)
+                self.run_xfu("x", archive.name, "-ounix-%d" % system)
+                self.assertEqual([path.read_bytes() for path in (self.root / ("unix-%d" % system)).iterdir()],
+                                 [self.payload])
+
     def test_legacy_cpio_header_charset_override(self):
         self.require("format", "cpio_newc")
         name = "caf\u00e9.txt"
@@ -2219,6 +2237,11 @@ class ArchiveCompatibility(unittest.TestCase):
     def test_executable_without_reader_is_not_an_archive(self):
         program = self.root / "program.bin"
         program.write_bytes(Path(sys.executable).resolve().read_bytes())
+        if program.read_bytes()[:4] == b"\xca\xfe\xba\xbe":
+            # A universal macOS program holds one per processor: take one.
+            archs = subprocess.run(["lipo", "-archs", str(program)], check=True, capture_output=True, text=True)
+            subprocess.run(["lipo", str(program), "-thin", archs.stdout.split()[0], "-output", str(program)],
+                           check=True)
         for command in ("l", "t", "x"):
             with self.subTest(command=command):
                 extra = ["-oout-program"] if command == "x" else []
@@ -3324,10 +3347,10 @@ class ArchiveCompatibility(unittest.TestCase):
     def test_password_problems_are_named(self):
         self.run_xfu("a", "secret.zip", "alpha.txt", "--format=zip", "-psecret")
         for password, reason in (((), "encrypted; a password is needed"),
-                                 (("-pwrong",), "wrong password, or damaged data")):
+                                 (("-pwrong",), "wrong password, or damaged encrypted data")):
             with self.subTest(password=password):
                 result = self.run_xfu("t", "secret.zip", "--verbose", *password, success=False)
-                self.assertIn("alpha.txt -- FAILED (%s)\n" % reason, result.stdout)
+                self.assertIn("alpha.txt -- FAILED (%s) [encrypted]\n" % reason, result.stdout)
         seven = shutil.which("7z")
         if not seven:
             return
@@ -3366,7 +3389,8 @@ class ArchiveCompatibility(unittest.TestCase):
         destination.mkdir()
         (destination / ".xxfclib.tmp.0").write_bytes(b"left over\n")
         result = self.run_xfu("x", "crc.zip", "-o" + str(destination), success=False)
-        self.assertIn("  bad.txt -- FAILED\n", result.stdout + result.stderr)
+        self.assertIn("  bad.txt -- FAILED (ZIP output CRC mismatch; try --force to recover what is readable)\n",
+                      result.stdout + result.stderr)
         self.assertEqual((destination / ".xxfclib.tmp.0").read_bytes(), b"left over\n")
         self.assertEqual((destination / "good.txt").read_bytes(), b"good data\n")
 
@@ -3456,14 +3480,14 @@ class ArchiveCompatibility(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn("no space for a temporary copy of the %s inside" % kind,
                               result.stdout + result.stderr)
-        # 7-Zip decodes a folder into a temporary copy: when only that copy
-        # fails, the member says so.
+        # A small 7-Zip folder needs no temporary copy: the member's own file
+        # is what passes the limit.
         (self.root / "small.txt").write_bytes(b"small\n")
         (self.root / "big.bin").write_bytes(data[:300000])
         self.run_xfu("a", "s.7z", "big.bin", "small.txt", "--format=7zip")
         result = run_limited(100000, "x", "s.7z", "-o" + str(self.root / "out-7z"))
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("  big.bin -- FAILED (no room for a temporary copy)\n",
+        self.assertIn("  big.bin -- FAILED (file too large)\n",
                       result.stdout + result.stderr)
 
     def overwrite_archives(self):
@@ -3595,7 +3619,9 @@ class ArchiveCompatibility(unittest.TestCase):
         (self.root / "o" / "t").mkdir(parents=True)
         (self.root / "o" / "t" / "a.txt").write_bytes(b"OLD\n")
         result = self.run_xfu("x", "w.zip", "-oo")
-        self.assertIn("  t/a.txt -- replaced an existing file\n", result.stdout)
+        # Python stores the backslash as it is, except on Windows.
+        self.assertIn("  %s -- replaced an existing file\n" % ("t/a.txt" if os.name == "nt" else "t\\a.txt"),
+                      result.stdout)
         self.assertEqual((self.root / "o" / "t" / "a.txt").read_bytes(), b"new\n")
 
     def test_a_tar_or_cpio_file_whose_name_ends_in_a_separator_fails(self):

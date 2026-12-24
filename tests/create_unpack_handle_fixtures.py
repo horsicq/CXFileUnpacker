@@ -127,7 +127,9 @@ def main(destination):
     com = b"\xe9\x01\0\xc3" + bytes(124)
     executable = pe32()
     invalid_pe = bytearray(executable)
-    put16(invalid_pe, 152, 0xFFFF)  # PE signature alone does not authenticate the carrier.
+    # Without its signature it is no PE. (A wrong optional header magic is
+    # accepted: packers and old linkers leave one.)
+    invalid_pe[128:132] = b"PX\0\0"
     # These are executable images stored consecutively, not an archive found by
     # scanning for an MZ marker. Every positive boundary is declared by the
     # preceding image, and the expected extracted bytes are the original bytes.

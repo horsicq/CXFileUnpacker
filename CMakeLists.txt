@@ -237,6 +237,16 @@ if(BUILD_TESTING)
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_plugin_test}.py"
                     "$<TARGET_FILE:XFileUnpacker>")
         endforeach()
+        if(APPLE AND TARGET XFileUnpackerGUI)
+            # Real windows: they need a login session, and one at a time.
+            foreach(_gui_check IN ITEMS widgets file-types layout toolbar fields members menu shortcuts recent
+                                        dialogs context drop errors password progress-fast progress-slow progress-cancel)
+                add_test(NAME xfu_gui_${_gui_check}
+                    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gui_smoke_macos.py"
+                        "$<TARGET_FILE:XFileUnpackerGUI>" "$<TARGET_FILE:XFileUnpacker>" "${_gui_check}")
+                set_tests_properties(xfu_gui_${_gui_check} PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS gui)
+            endforeach()
+        endif()
         if(TARGET xxfclib_oodle_build)
             add_test(NAME xfu_plugin_unreal_oodle
                 COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_plugin_unreal.py"
