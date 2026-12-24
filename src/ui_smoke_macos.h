@@ -255,7 +255,19 @@ static int gui_members(ui_state *ui, const char *archive)
     size_t rows[] = {0, 1};
     GUI_CHECK(gui_open(ui, archive));
     GUI_CHECK(xxwidgets_archivebrowser_visible_count(ui->members) == 3 || xxwidgets_archivebrowser_visible_count(ui->members) == 2);
-    GUI_CHECK(gui_select(ui, "readme.txt") && gui_text_has(ui->metadata, "readme.txt"));
+    GUI_CHECK(gui_select(ui, "readme.txt") && gui_text_has(ui->metadata, "readme.txt") && !gui_text_has(ui->metadata, "unknown"));
+    {
+        static const struct {
+            uint64_t size;
+            const char *text;
+        } sizes[] = {{0, "0 bytes"}, {1, "1 byte"}, {999, "999 bytes"}, {1000, "1.0 KB"}, {999900, "999.9 KB"}, {999960, "1.0 MB"}, {UINT64_MAX, "18.4 EB"}};
+        char text[40];
+        size_t i;
+        for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
+            readable_size(sizes[i].size, text, sizeof(text));
+            GUI_CHECK(!strcmp(text, sizes[i].text));
+        }
+    }
     /* Double-clicking a file shows its information. */
     gui_information_seen = 0;
     GUI_CHECK(xxwidgets_app_set_modal_poll(ui->app, gui_close_dialog, ui) == XXWIDGETS_OK);
@@ -342,6 +354,15 @@ static int gui_shortcuts(ui_state *ui, const char *archive)
     GUI_CHECK(gui_select(ui, "readme.txt") && gui_key(ui, "C", 1, 1) && ui->smoke_copied && !strcmp(ui->smoke_copied, "readme.txt"));
     /* A plain letter is no command. */
     GUI_CHECK(gui_key(ui, "t", 0, 0) && ui->exit_code == -1);
+    {
+        /* Ctrl of shortcuts.ini is Command, in every spelling it allows. */
+        static const char *const written[][2] = {{"Ctrl+O", "Cmd+O"}, {"ctrl+o", "Cmd+o"}, {"Shift+Control+E", "Shift+Cmd+E"}, {"Alt + CTRL + X", "Alt +Cmd+ X"},
+                                                 {"F5", "F5"}, {"Cmd+Ctrl+F", "Cmd+Ctrl+F"}, {"Ctrl+Comma", "Cmd+Comma"}};
+        char text[128];
+        size_t i;
+        for (i = 0; i < sizeof(written) / sizeof(written[0]); ++i) GUI_CHECK(command_sequence(written[i][0], text, sizeof(text)) && !strcmp(text, written[i][1]));
+        GUI_CHECK(!command_sequence("Ctrl+O", text, 6));
+    }
     return 1;
 }
 

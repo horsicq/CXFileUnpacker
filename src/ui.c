@@ -46,6 +46,7 @@ typedef HANDLE ui_thread;
 #include <sys/ioctl.h>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <strings.h>
 #include "native_shell.h"
 #endif
 typedef pthread_mutex_t ui_mutex;
@@ -1180,7 +1181,8 @@ static void readable_size(uint64_t size, char *text, size_t capacity)
         snprintf(text, capacity, "%" PRIu64 " %s", size, size == 1 ? "byte" : "bytes");
         return;
     }
-    for (value /= step; value >= step && unit + 1 < sizeof(units) / sizeof(units[0]); value /= step) ++unit;
+    /* 999.96 KB would be shown as "1000.0 KB": that is 1.0 MB. */
+    for (value /= step; value >= step - 0.05 && unit + 1 < sizeof(units) / sizeof(units[0]); value /= step) ++unit;
     snprintf(text, capacity, "%.1f %s", value, units[unit]);
 }
 
@@ -1193,7 +1195,7 @@ static void update_metadata(ui_state *ui)
     if (xxwidgets_widget_kind(ui->members) == XXWIDGETS_ARCHIVEBROWSER) {
         xxwidgets_archive_browser_entry member;
         size_t selected_count = xxwidgets_archivebrowser_selection_count(ui->members);
-        char size[40] = "unknown", packed[40] = "unknown";
+        char size[40] = "size unknown", packed[60] = "";
         if (xxwidgets_archivebrowser_get_selection(ui->members, &index, &member) != XXWIDGETS_OK || !member.path) {
             char count[80];
             size_t visible = xxwidgets_archivebrowser_visible_count(ui->members);
@@ -1206,15 +1208,18 @@ static void update_metadata(ui_state *ui)
         index = browser_listed(ui, index);
         autofill_selected_password(ui, index);
         if (member.flags & XXWIDGETS_ARCHIVE_SIZE_KNOWN) readable_size(member.size, size, sizeof(size));
-        if (member.flags & XXWIDGETS_ARCHIVE_PACKED_SIZE_KNOWN) readable_size(member.packed_size, packed, sizeof(packed));
+        if (member.flags & XXWIDGETS_ARCHIVE_PACKED_SIZE_KNOWN) {
+            char amount[40];
+            readable_size(member.packed_size, amount, sizeof(amount));
+            snprintf(packed, sizeof(packed), " (%s packed)", amount);
+        }
         capacity = strlen(member.path) + 180;
         message = (char *)malloc(capacity);
         if (!message) return;
         if (selected_count > 1)
             snprintf(message, capacity, "%zu of %zu items selected", selected_count, xxwidgets_archivebrowser_visible_count(ui->members));
         else
-            snprintf(message, capacity, "%s, %s%s%s%s%s", member.path, member.is_directory ? "folder" : size, member.is_directory ? "" : " (",
-                     member.is_directory ? "" : packed, member.is_directory ? "" : " packed)",
+            snprintf(message, capacity, "%s, %s%s%s", member.path, member.is_directory ? "folder" : size, member.is_directory ? "" : packed,
                      index < ui->listed_count && ui->listed_entries[index].is_encrypted ? ", encrypted" : "");
         xxwidgets_widget_set_text(ui->metadata, message);
         update_details(ui, index);
@@ -2958,17 +2963,43 @@ static void run_native_action(ui_state *ui)
     }
 }
 #ifdef __APPLE__
+/* The sequence with Command in place of Ctrl, however and wherever that is
+ * written ("Shift+control+E"); one that names Command itself stays. */
+static int command_sequence(const char *sequence, char *text, size_t capacity)
+{
+    unsigned int key, modifiers;
+    size_t used = 0;
+    if (strlen(sequence) >= capacity) return 0;
+    if (xxwidgets_shortcut_parse(sequence, &key, &modifiers) != XXWIDGETS_OK || (modifiers & XXWIDGETS_MOD_META) || !(modifiers & XXWIDGETS_MOD_CTRL)) {
+        strcpy(text, sequence);
+        return 1;
+    }
+    while (*sequence) {
+        size_t length = strcspn(sequence, "+"), start = strspn(sequence, " \t"), end = length;
+        while (end > start && (sequence[end - 1] == ' ' || sequence[end - 1] == '\t')) --end;
+        if (sequence[length] && ((end - start == 4 && !strncasecmp(sequence + start, "Ctrl", 4)) || (end - start == 7 && !strncasecmp(sequence + start, "Control", 7)))) {
+            memcpy(text + used, "Cmd", 3);
+            used += 3;
+        } else {
+            memcpy(text + used, sequence, length);
+            used += length;
+        }
+        sequence += length;
+        if (*sequence) text[used++] = *sequence++;
+    }
+    text[used] = 0;
+    return 1;
+}
+
 /* shortcuts.ini is shared with Windows: its Ctrl is the Command key here. */
 static int install_command_shortcuts(ui_state *ui, const xxwidgets_shortcut *shortcuts, size_t count)
 {
-    char sequences[32][64];
+    char sequences[32][128]; /* As long as xxwidgets reads them. */
     xxwidgets_shortcut bindings[32];
     size_t i;
     if (count > 32) return 0;
     for (i = 0; i < count; ++i) {
-        const char *sequence = shortcuts[i].sequence;
-        int command = !strncmp(sequence, "Ctrl+", 5);
-        snprintf(sequences[i], sizeof(sequences[i]), "%s%s", command ? "Cmd+" : "", command ? sequence + 5 : sequence);
+        if (!command_sequence(shortcuts[i].sequence, sequences[i], sizeof(sequences[i]))) return 0;
         bindings[i].sequence = sequences[i];
         bindings[i].action = shortcuts[i].action;
     }
