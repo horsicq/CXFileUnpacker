@@ -79,6 +79,17 @@ class SplitCompatibility(unittest.TestCase):
         self.assertEqual([path.read_bytes() for path in parts], expected)
         self.verify("joined.001")
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS system links")
+    def test_output_path_links(self):
+        # /var and /tmp are links of macOS itself; other links stay refused.
+        with tempfile.TemporaryDirectory(prefix="xfu-split-", dir="/tmp") as folder:
+            self.run_xfu("a", folder + "/joined.001", "source.bin", "--volume-size=64K")
+            self.verify(folder + "/joined.001")
+        (self.root / "real").mkdir()
+        (self.root / "link").symlink_to("real")
+        self.run_xfu("a", self.root.resolve() / "link" / "joined.001", "source.bin", "--volume-size=64K", success=False)
+        self.assertEqual(list((self.root / "real").iterdir()), [])
+
     def test_member_lines_and_summaries_match_the_native_shape(self):
         created = self.run_xfu("a", "shape.001", "source.bin", "--volume-size=64K")
         self.assertEqual(created.stdout.splitlines(),

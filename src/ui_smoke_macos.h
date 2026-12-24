@@ -515,6 +515,19 @@ static int gui_password(ui_state *ui, const char *archive)
     return 1;
 }
 
+/* Any archive xfu made: opened, tested and extracted with the toolbar.
+ * tests/test_gui_archives_macos.py compares the files that come out. */
+static int gui_archive(ui_state *ui, const char *archive)
+{
+    GUI_CHECK(gui_open(ui, archive) && gui_text_has(ui->status, "Archive opened."));
+    GUI_CHECK(xxwidgets_archivebrowser_count(ui->members) > 0 && xxwidgets_archivebrowser_visible_count(ui->members) > 0);
+    GUI_CHECK(!xfu_native_shell_smoke_hint(ui->shell));
+    GUI_CHECK(xxwidgets_widget_is_enabled(ui->test) && gui_click(ui, ui->test) && ui->exit_code == 0 && gui_text_has(ui->status, "Test passed."));
+    GUI_CHECK(xxwidgets_widget_is_enabled(ui->extract) && gui_click(ui, ui->extract) && ui->exit_code == 0 && gui_text_has(ui->status, "Extract"));
+    GUI_CHECK(ui->last_output && access(ui->last_output, F_OK) == 0);
+    return 1;
+}
+
 static int smoke_gui(ui_state *ui, const char *archive)
 {
     static const struct {
@@ -522,7 +535,8 @@ static int smoke_gui(ui_state *ui, const char *archive)
         int (*run)(ui_state *ui, const char *archive);
     } checks[] = {{"layout", gui_layout}, {"toolbar", gui_toolbar},     {"fields", gui_fields}, {"members", gui_members},
                   {"menu", gui_menu_bar}, {"shortcuts", gui_shortcuts}, {"recent", gui_recent}, {"dialogs", gui_dialogs},
-                  {"context", gui_context}, {"drop", gui_drop},         {"errors", gui_errors}, {"password", gui_password}};
+                  {"context", gui_context}, {"drop", gui_drop},         {"errors", gui_errors}, {"password", gui_password},
+                  {"archive", gui_archive}};
     size_t i;
     for (i = 0; i < sizeof(checks) / sizeof(checks[0]); ++i)
         if (!strcmp(ui->gui_smoke, checks[i].name)) {

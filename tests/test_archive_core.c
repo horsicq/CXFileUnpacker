@@ -409,7 +409,9 @@ static bool watch_cancelled(void *user) {
             snprintf(state->level_status[i], sizeof(state->level_status[i]), "%s", record->status);
             state->level_seen[i] = record->current;
         }
-        if (!record->is_busy || strcmp(record->status, "Reading archive")) continue;
+        /* Of any pass: on a busy machine the first one can go by between two
+         * polls, and what is seen first is then "Reading archive, pass 2". */
+        if (!record->is_busy || strncmp(record->status, "Reading archive", 15)) continue;
         if (!state->level_total) state->level_total = record->total;
         if (record->total != state->level_total) continue;
         if (record->current > state->level_current) state->level_current = record->current;

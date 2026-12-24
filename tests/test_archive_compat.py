@@ -1,11 +1,13 @@
 """Run native integration checks against an already built xfu executable."""
 
 import base64
+import bz2
 import gzip
 import io
 import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import struct
@@ -495,6 +497,55 @@ class ArchiveCompatibility(unittest.TestCase):
                 self.run_xfu("x", archive.name, "-ounix-%d" % system)
                 self.assertEqual([path.read_bytes() for path in (self.root / ("unix-%d" % system)).iterdir()],
                                  [self.payload])
+
+    def test_cut_zip_names(self):
+        # Without its directory a ZIP does not say which system made it.
+        self.require("format", "zip", operation=0)
+        name = "caf\u00e9.txt"
+        for label, raw in (("utf8", name.encode("utf-8")), ("cp437", name.encode("cp437"))):
+            with self.subTest(names=label):
+                archive = self.root / ("cut-%s.zip" % label)
+                stored = b"X" * len(raw)
+                with zipfile.ZipFile(archive, "w") as output:
+                    output.writestr(stored.decode(), self.payload)
+                    output.writestr("lost.txt", self.payload)
+                data = archive.read_bytes().replace(stored, raw)
+                archive.write_bytes(data[:data.index(b"lost.txt") + 12])
+                listing = self.run_xfu("l", archive.name, success=False)
+                self.assertEqual(listing.returncode, 1, listing.stdout + listing.stderr)
+                self.assertIn(name, listing.stdout)
+                self.run_xfu("x", archive.name, "-ocut-%s" % label, success=False)
+                self.assertEqual((self.root / ("cut-%s" % label) / name).read_bytes(), self.payload)
+
+    def test_bzip2_cut_in_first_block(self):
+        # Nothing of it can be recovered, and the message says so; a damaged
+        # but whole stream, or one cut in a later block, gets no such line.
+        note = "cut inside its first bzip2 block"
+        data = random.Random(5).randbytes(20000)
+        tar = io.BytesIO()
+        with tarfile.open(fileobj=tar, mode="w") as output:
+            info = tarfile.TarInfo("data.bin")
+            info.size = len(data)
+            output.addfile(info, io.BytesIO(data))
+        packed = bz2.compress(tar.getvalue())
+        damaged = bytearray(packed)
+        damaged[len(packed) // 2] ^= 0xFF
+        for name, content, told in (("cut.tar.bz2", packed[:len(packed) // 2], True), ("cut.bz2", bz2.compress(data)[:9000], True),
+                                    ("damaged.tar.bz2", bytes(damaged), False)):
+            with self.subTest(name=name):
+                (self.root / name).write_bytes(content)
+                result = self.run_xfu("l", name, success=False)
+                output = result.stdout + result.stderr
+                self.assertNotEqual(result.returncode, 0, output)
+                self.assertEqual(note in output, told, output)
+
+    def test_mtree_extraction_explains_itself(self):
+        self.require("format", "mtree")
+        self.run_xfu("a", "list.mtree", "alpha.txt")
+        result = self.run_xfu("x", "list.mtree", "-olist-out", success=False)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("it holds none of their data", result.stdout + result.stderr)
+        self.assertNotIn("--force", result.stdout + result.stderr)
 
     def test_legacy_cpio_header_charset_override(self):
         self.require("format", "cpio_newc")

@@ -246,6 +246,13 @@ if(BUILD_TESTING)
                         "$<TARGET_FILE:XFileUnpackerGUI>" "$<TARGET_FILE:XFileUnpacker>" "${_gui_check}")
                 set_tests_properties(xfu_gui_${_gui_check} PROPERTIES TIMEOUT 120 RUN_SERIAL TRUE LABELS gui)
             endforeach()
+            # Every kind of archive xfu creates, through the same window.
+            foreach(_gui_group IN ITEMS containers compressed streams variants special)
+                add_test(NAME xfu_gui_archives_${_gui_group}
+                    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gui_archives_macos.py"
+                        "$<TARGET_FILE:XFileUnpackerGUI>" "$<TARGET_FILE:XFileUnpacker>" "${_gui_group}")
+                set_tests_properties(xfu_gui_archives_${_gui_group} PROPERTIES TIMEOUT 180 RUN_SERIAL TRUE LABELS gui)
+            endforeach()
         endif()
         if(TARGET xxfclib_oodle_build)
             add_test(NAME xfu_plugin_unreal_oodle

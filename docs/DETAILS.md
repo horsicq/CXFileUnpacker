@@ -708,6 +708,9 @@ selects all files, finds a password, clears the log and lists the keyboard
 shortcuts. **Show all details** and **Keep damaged files** there are the
 **Advanced** and **Force** checkboxes of the other editions.
 
+On macOS the `xfu_gui_archives_*` tests create one archive of each kind `xfu`
+writes, then open, test and extract it through the window in a temporary folder.
+
 **Help > About XFileUnpacker...** opens xxwidgets' reusable About dialog.
 The application supplies its icon, build version, description, copyright,
 website, license, and credits through public methods. Other frontends expose
