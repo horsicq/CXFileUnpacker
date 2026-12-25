@@ -264,7 +264,7 @@ static int gui_members(ui_state *ui, const char *archive)
         char text[40];
         size_t i;
         for (i = 0; i < sizeof(sizes) / sizeof(sizes[0]); ++i) {
-            readable_size(sizes[i].size, text, sizeof(text));
+            readable_size(ui, sizes[i].size, text, sizeof(text));
             GUI_CHECK(!strcmp(text, sizes[i].text));
         }
     }
@@ -432,14 +432,118 @@ static int gui_drive_dialog(xxwidgets_widget *window, void *user)
     return 1;
 }
 
+/* Options: the second choice of every list on the first pages, then OK. */
+static int gui_drive_choices(xxwidgets_widget *window, void *user)
+{
+    gui_dialog *dialog = (gui_dialog *)user;
+    xxwidgets_widget *child, *button = NULL;
+    size_t i;
+    if (!dialog->seen++) dialog->valid = 1;
+    if (dialog->toggle) {
+        int page = --dialog->toggle;
+        for (i = 0; (child = xxwidgets_widget_child(window, i)) != NULL; ++i)
+            if (xxwidgets_widget_kind(child) == XXWIDGETS_LISTBOX && xxwidgets_widget_select(child, page) != XXWIDGETS_OK) dialog->valid = 0;
+        for (i = 0; (child = xxwidgets_widget_child(window, i)) != NULL; ++i)
+            if (page < UI_PAGE_FORMS && xxwidgets_widget_kind(child) == XXWIDGETS_COMBOBOX && xxwidgets_widget_is_visible(child)) {
+                if (xxwidgets_widget_select(child, 1) != XXWIDGETS_OK) dialog->valid = 0;
+                ++dialog->clicked;
+            }
+        return 0;
+    }
+    for (i = 0; (child = xxwidgets_widget_child(window, i)) != NULL; ++i)
+        if (xxwidgets_widget_kind(child) == XXWIDGETS_BUTTON && gui_text_is(child, dialog->press)) button = child;
+    if (button && xxwidgets_widget_click(button) == XXWIDGETS_OK) return 0;
+    dialog->valid = 0;
+    return 1;
+}
+
+static int gui_options(ui_state *ui, const char *archive)
+{
+    gui_dialog dialog = {"Options", "OK", UI_PAGE_COUNT, 0, 0, 0};
+    xxwidgets_font_options fonts;
+    const char *labels[UI_LANGUAGE_CAPACITY], *codes[UI_LANGUAGE_CAPACITY];
+    char text[64];
+    double cell = ui->cell_height;
+    int selected = -1;
+    size_t i, count;
+    GUI_CHECK(gui_open(ui, archive));
+    GUI_CHECK(xxwidgets_recent_files_limit(ui->recent) == 10 && ui->size_units == 0 && !xfu_native_shell_smoke_on_top(ui->window));
+    GUI_CHECK(xxwidgets_app_set_modal_poll(ui->app, gui_drive_choices, &dialog) == XXWIDGETS_OK);
+    GUI_CHECK(gui_menu(ui, XFU_SHELL_OPTIONS) && dialog.seen && dialog.valid);
+    GUI_CHECK(dialog.clicked == 3); /* Recent archives, file sizes, language. */
+    GUI_CHECK(xxwidgets_recent_files_limit(ui->recent) == 5 && xxwidgets_recent_files_count(ui->recent) == 1 && ui->size_units == 1);
+    GUI_CHECK(setting_text(ui, UI_SETTING_LANGUAGE, text, sizeof(text)) && !strcmp(text, "English"));
+    ui->size_units = 2;
+    readable_size(ui, 1536, text, sizeof(text));
+    GUI_CHECK(!strcmp(text, "1.5 KB"));
+    /* The languages: the system's, English and every catalog in the bundle. */
+    count = language_choices("ru", labels, codes, &selected);
+    GUI_CHECK(count == 25 && !strcmp(codes[selected], "ru"));
+    /* Above other windows, and back. */
+    GUI_CHECK(xxwidgets_settings_set_bool(ui->settings, UI_SETTING_ON_TOP, 1) == XXWIDGETS_OK);
+    apply_window_options(ui);
+    GUI_CHECK(xfu_native_shell_smoke_on_top(ui->window));
+    GUI_CHECK(xxwidgets_settings_set_bool(ui->settings, UI_SETTING_ON_TOP, 0) == XXWIDGETS_OK);
+    apply_window_options(ui);
+    GUI_CHECK(!xfu_native_shell_smoke_on_top(ui->window));
+    /* Fonts: saved, read back, and the window follows a larger one. */
+    strcpy(ui->fonts.fonts[XXWIDGETS_FONT_CONTROLS].family, "Helvetica, Neue");
+    ui->fonts.fonts[XXWIDGETS_FONT_TABLE_VIEWS].bold = 1;
+    fonts = ui->fonts;
+    GUI_CHECK(save_fonts(ui));
+    load_fonts(ui);
+    GUI_CHECK(fonts_equal(&fonts, &ui->fonts));
+    (void)xxwidgets_font_options_init(&ui->fonts);
+    ui->fonts.fonts[XXWIDGETS_FONT_CONTROLS].point_size = 18;
+    GUI_CHECK(apply_fonts(ui) && gui_settle(ui) && ui->cell_height > cell * 1.1);
+    GUI_CHECK(gui_click(ui, ui->test) && ui->exit_code == 0);
+    (void)xxwidgets_font_options_init(&ui->fonts);
+    GUI_CHECK(apply_fonts(ui) && save_fonts(ui) && gui_settle(ui) && ui->cell_height > cell * 0.9 && ui->cell_height < cell * 1.1);
+    for (i = 0; i < XXWIDGETS_FONT_ROLE_COUNT; ++i) {
+        snprintf(text, sizeof(text), UI_SETTING_FONT "%s", font_keys[i]);
+        GUI_CHECK(!xx_settings_get(ui->settings, text));
+    }
+    /* A damaged font setting is ignored. */
+    GUI_CHECK(save_setting_text(ui, UI_SETTING_FONT "Controls", "900,1,0,Arial"));
+    load_fonts(ui);
+    GUI_CHECK(!ui->fonts.fonts[XXWIDGETS_FONT_CONTROLS].family[0]);
+    return 1;
+}
+
+/* Run with --translation: the captions are the catalog's, and none is cut. */
+static int gui_language(ui_state *ui, const char *archive)
+{
+    xxwidgets_widget *shown[] = {ui->open, ui->extract, ui->test, ui->copy_path, ui->info, ui->type_label, ui->advanced, ui->force,
+                                 ui->password_label, ui->get_password, ui->log_toggle, ui->cancel};
+    size_t i;
+    int fits = 1;
+    GUI_CHECK(gui_open(ui, archive));
+    GUI_CHECK(gui_text_is(ui->open, XXTR("Open")) && gui_text_is(ui->status, XXTR("Archive opened.")));
+    GUI_CHECK(gui_text_is(ui->extract, XXTR("Extract")) && strcmp(XXTR("Extract"), "Extract"));
+    GUI_CHECK(xfu_native_shell_smoke_has_menu(ui->shell, XXTR("Tools")));
+    for (i = 0; i < 5; ++i)
+        GUI_CHECK(xfu_native_shell_smoke_heading(ui->members, (int)i, xxwidgets_archivebrowser_column_title(ui->members, (size_t)i)));
+    for (i = 0; i < sizeof(shown) / sizeof(shown[0]); ++i) {
+        int missing = xxwidgets_widget_is_visible(shown[i]) ? xfu_native_shell_smoke_cut(shown[i]) : 0;
+        if (missing) {
+            char *caption = widget_text(shown[i]);
+            fprintf(stderr, "cut by %d points: \"%s\"\n", missing, caption ? caption : "");
+            free(caption);
+            fits = 0;
+        }
+    }
+    GUI_CHECK(fits);
+    return 1;
+}
+
 static int gui_dialogs(ui_state *ui, const char *archive)
 {
     gui_dialog dialogs[] = {{"About XFileUnpacker", NULL, 0, 0, 0, 0},
                             {"Keyboard shortcuts", "Close", 0, 0, 0, 0},
                             {"Supported file types", "Close", 0, 0, 0, 0},
                             {"Information", "Close", 0, 0, 0, 0},
-                            {"Options", "Cancel", 2, 0, 0, 0},
-                            {"Options", "OK", 2, 0, 0, 0}};
+                            {"Options", "Cancel", UI_PAGE_FORMS, 0, 0, 0},
+                            {"Options", "OK", UI_PAGE_FORMS, 0, 0, 0}};
     static const int actions[] = {XFU_SHELL_ABOUT, XFU_SHELL_SHORTCUTS, XFU_SHELL_FORMATS, XFU_SHELL_INFO, XFU_SHELL_OPTIONS, XFU_SHELL_OPTIONS};
     size_t i, option;
     GUI_CHECK(gui_open(ui, archive));
@@ -555,7 +659,7 @@ static int smoke_gui(ui_state *ui, const char *archive)
         const char *name;
         int (*run)(ui_state *ui, const char *archive);
     } checks[] = {{"layout", gui_layout}, {"toolbar", gui_toolbar},     {"fields", gui_fields}, {"members", gui_members},
-                  {"menu", gui_menu_bar}, {"shortcuts", gui_shortcuts}, {"recent", gui_recent}, {"dialogs", gui_dialogs},
+                  {"menu", gui_menu_bar}, {"shortcuts", gui_shortcuts}, {"recent", gui_recent}, {"dialogs", gui_dialogs}, {"options", gui_options}, {"language", gui_language},
                   {"context", gui_context}, {"drop", gui_drop},         {"errors", gui_errors}, {"password", gui_password},
                   {"archive", gui_archive}};
     size_t i;

@@ -149,6 +149,22 @@ if(XFILEUNPACKER_BUILD_GUI OR XFILEUNPACKER_BUILD_TUI)
 endif()
 
 include(packaging/icons.cmake)
+
+# The interface catalogs, beside each program or inside the macOS bundle.
+if(XFILEUNPACKER_BUILD_GUI OR XFILEUNPACKER_BUILD_TUI)
+    file(GLOB XFILEUNPACKER_CATALOGS CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/translations/*.po")
+    include("${XFILEUNPACKER_XXWIDGETS_DIR}/cmake/xxwidgets_translations.cmake")
+    foreach(_frontend IN ITEMS XFileUnpackerGUI XFileUnpackerTUI)
+        if(TARGET ${_frontend})
+            xxwidgets_stage_translations(${_frontend} CATALOGS ${XFILEUNPACKER_CATALOGS})
+        endif()
+    endforeach()
+    if(WIN32)
+        install(FILES ${XFILEUNPACKER_CATALOGS} DESTINATION bin/translations)
+    else()
+        install(FILES ${XFILEUNPACKER_CATALOGS} DESTINATION share/XFileUnpacker/translations)
+    endif()
+endif()
 include(cmake/format_additions.cmake)
 include(cmake/uniextract_formats.cmake)
 include(cmake/wim_legacy_formats.cmake)
@@ -237,10 +253,16 @@ if(BUILD_TESTING)
                 COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_${_plugin_test}.py"
                     "$<TARGET_FILE:XFileUnpacker>")
         endforeach()
+        if(TARGET xfileunpacker_ui)
+            # The catalogs against the strings of the sources.
+            add_test(NAME xfu_translations
+                COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/translations/update_translations.py" --check
+                    --widgets "${XFILEUNPACKER_XXWIDGETS_DIR}" --library "${XFILEUNPACKER_XXFCLIB_DIR}")
+        endif()
         if(APPLE AND TARGET XFileUnpackerGUI)
             # Real windows: they need a login session, and one at a time.
             foreach(_gui_check IN ITEMS widgets file-types layout toolbar fields members menu shortcuts recent
-                                        dialogs context drop errors password progress-fast progress-slow progress-cancel)
+                                        dialogs options language context drop errors password progress-fast progress-slow progress-cancel)
                 add_test(NAME xfu_gui_${_gui_check}
                     COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_gui_smoke_macos.py"
                         "$<TARGET_FILE:XFileUnpackerGUI>" "$<TARGET_FILE:XFileUnpacker>" "${_gui_check}")

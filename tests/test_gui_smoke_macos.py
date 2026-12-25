@@ -16,6 +16,23 @@ def write_zip(path):
             archive.writestr(name, data)
 
 
+def languages(gui, arguments):
+    """The window in every language of the bundle; a damaged catalog is refused."""
+    catalogs = sorted((pathlib.Path(gui).parent.parent / "Resources" / "translations").glob("*.po"))
+    failed = [] if len(catalogs) == 23 else [f"{len(catalogs)} catalogs in the bundle"]
+    for catalog in catalogs:
+        result = subprocess.run([gui, "--translation", str(catalog), *arguments], timeout=30, stderr=subprocess.PIPE, text=True)
+        if result.returncode:
+            failed.append(f"{catalog.name}: exit code {result.returncode}\n{result.stderr}")
+    damaged = pathlib.Path(arguments[1]).with_name("damaged.po")
+    damaged.write_text('msgid "Open"\nmsgstr "unfinished\n', encoding="utf-8")
+    for bad in (damaged, damaged.with_name("missing.po")):
+        if subprocess.run([gui, f"--translation={bad}", *arguments], timeout=30, stderr=subprocess.DEVNULL).returncode != 2:
+            failed.append(f"{bad.name}: accepted")
+    print("\n".join(failed))
+    return 1 if failed else 0
+
+
 def main():
     gui, console, check = sys.argv[1:4]
     with tempfile.TemporaryDirectory(prefix="xfu-gui-") as folder:
@@ -53,6 +70,8 @@ def main():
             arguments = ["--smoke-file-types", str(root / "types.tar.gz")]
         elif check == "widgets":
             arguments = ["--smoke-test"]
+        if check == "language":
+            return languages(gui, arguments)
         result = subprocess.run([gui, *arguments], timeout=90)
         expected = 1 if check == "progress-cancel" else 0
         if result.returncode != expected:

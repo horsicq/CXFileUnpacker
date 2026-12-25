@@ -72,6 +72,11 @@ when needed. **Advanced** shows all the metadata stored for each member.
 default. Clear **Options > Extract into <archive>.unp next to the archive** to
 be asked for a folder instead; the dialog starts in the archive's folder.
 
+**Options** also sets the interface language, fonts, file size units and what
+the window remembers. The interface is translated into 23 languages; Russian is
+complete, the others are partial and show the rest in English. See
+[interface language](docs/DETAILS.md#interface-language).
+
 On Windows, shortcuts can be changed in `shortcuts.ini` next to the executable.
 
 ## Build

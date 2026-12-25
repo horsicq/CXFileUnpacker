@@ -695,13 +695,37 @@ option; Cancel or Escape leaves them unchanged; Default restores the defaults.
 | Window | Show all details of each file | `UI/Advanced` | off |
 | Window | Show the operation log | `UI/OperationLog` | off |
 | Window | Open the log when something goes wrong | `UI/LogOnError` | on |
+| Window | Keep the window above other windows | `UI/StayOnTop` | off |
+| Window | Remember the window size | `UI/RememberWindowSize`, `UI/WindowSize` | off |
 | Window | Remember recently opened archives (macOS) | `UI/RememberRecent` | on |
+| Window | Recent archives to remember (macOS): 10, 5, 20 | `UI/RecentLimit` | 10 |
+| Window | File sizes: as the system does, 1 KB = 1000 or 1024 bytes | `UI/SizeUnits` | system |
+| Language | Interface language | `UI/Language` | system |
+| Fonts | Family, size, bold and italic of controls, tables, trees, text, hex and disassembly | `UI/Font/<role>` | system |
 
 The window's own checkboxes and the menu use the same store. Preferences are
 restored at startup from the native per-user `horsicq` / `XFileUnpacker`
 settings (on Windows, `HKCU\Software\horsicq\XFileUnpacker`). Other frontends
-expose an **Options...** button with the options they support in one list. Smoke
-tests use an isolated memory store.
+expose an **Options...** button that opens the same dialog with the options they
+support; the terminal has no Fonts page. Smoke tests use an isolated memory
+store.
+
+### Interface language
+
+The program starts in the language of the system when it has a catalog for it,
+and in English otherwise. **Options > Language** chooses another one, which is
+used the next time the program starts. `--translation FILE`, or the
+`XFU_TRANSLATION` environment variable, loads one PO catalog for this run. A text
+without a translation is shown in English. The command-line program `xfu` is in
+English only.
+
+The catalogs are `translations/xfileunpacker_<language>.po`. Every text of the
+interface is marked with a macro of `xxwidgets/xxwidgets_tr.h`: `XXTR("text")`,
+`XXTRF("format")` for printf formats, `XXTRN` for plurals and `XXTR_NOOP` for
+texts in static tables. After changing a text run
+`python3 translations/update_translations.py`, which refreshes the template and
+all catalogs; `--check` only compares them. See `docs/TRANSLATION.md` in
+xxwidgets for the shared code and for using it in another program.
 
 On macOS the menu bar also shows the archive or the extracted files in Finder,
 selects all files, finds a password, clears the log and lists the keyboard

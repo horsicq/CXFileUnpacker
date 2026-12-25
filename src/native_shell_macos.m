@@ -4,6 +4,7 @@
  * macOS counterpart of native_shell.c: the same menus, toolbar pictures and
  * archive context menu as the Windows desktop edition, built on xxwidgets. */
 #include "native_shell.h"
+#include <xxwidgets/xxwidgets_tr.h>
 #include <xxwidgets/xxwidgets_forms.h>
 #include <stdlib.h>
 #include <string.h>
@@ -154,39 +155,39 @@ static int decorate_button(const xfu_shell_button *entry)
 static const struct menu_command {
     const char *menu, *label;
     xfu_shell_action action;
-} menu_commands[] = {{"File", "Open archive...", XFU_SHELL_OPEN},
-                     {"File", NULL, XFU_SHELL_RECENT_FIRST}, /* The Open recent submenu. */
-                     {"File", NULL, 0},
-                     {"File", "Extract archive...", XFU_SHELL_EXTRACT},
-                     {"File", "Extract selected...", XFU_SHELL_EXTRACT_SELECTED},
-                     {"File", "Test archive", XFU_SHELL_TEST},
-                     {"File", NULL, 0},
-                     {"File", "Show archive in Finder", XFU_SHELL_REVEAL_ARCHIVE},
-                     {"File", "Show extracted files in Finder", XFU_SHELL_REVEAL_OUTPUT},
-                     {"File", NULL, 0},
-                     {"File", "Exit", XFU_SHELL_QUIT},
-                     {"View", "Up one folder", XFU_SHELL_UP},
-                     {"View", "Top folder", XFU_SHELL_ROOT},
-                     {"View", "Refresh", XFU_SHELL_REFRESH},
-                     {"View", NULL, 0},
-                     {"View", "Select all files", XFU_SHELL_SELECT_ALL},
-                     {"View", "Clear selection", XFU_SHELL_SELECT_NONE},
-                     {"View", NULL, 0},
-                     {"View", "Show all details", XFU_SHELL_ADVANCED},
-                     {"View", "Operation log", XFU_SHELL_LOG},
-                     {"View", "Clear log", XFU_SHELL_CLEAR_LOG},
-                     {"Tools", "Information", XFU_SHELL_INFO},
-                     {"Tools", "Copy path in archive", XFU_SHELL_COPY},
-                     {"Tools", "Find password", XFU_SHELL_GET_PASSWORD},
-                     {"Tools", "Keep damaged files", XFU_SHELL_FORCE},
-                     {"Tools", NULL, 0},
-                     {"Tools", "Cancel operation", XFU_SHELL_CANCEL},
-                     {"Tools", NULL, 0},
-                     {"Tools", "Options...", XFU_SHELL_OPTIONS},
-                     {"Help", "Keyboard shortcuts...", XFU_SHELL_SHORTCUTS},
-                     {"Help", "Supported file types...", XFU_SHELL_FORMATS},
-                     {"Help", NULL, 0},
-                     {"Help", "About XFileUnpacker...", XFU_SHELL_ABOUT}};
+} menu_commands[] = {{XXTR_NOOP("File"), XXTR_NOOP("Open archive..."), XFU_SHELL_OPEN},
+                     {XXTR_NOOP("File"), NULL, XFU_SHELL_RECENT_FIRST}, /* The Open recent submenu. */
+                     {XXTR_NOOP("File"), NULL, 0},
+                     {XXTR_NOOP("File"), XXTR_NOOP("Extract archive..."), XFU_SHELL_EXTRACT},
+                     {XXTR_NOOP("File"), XXTR_NOOP("Extract selected..."), XFU_SHELL_EXTRACT_SELECTED},
+                     {XXTR_NOOP("File"), XXTR_NOOP("Test archive"), XFU_SHELL_TEST},
+                     {XXTR_NOOP("File"), NULL, 0},
+                     {XXTR_NOOP("File"), XXTR_NOOP("Show archive in Finder"), XFU_SHELL_REVEAL_ARCHIVE},
+                     {XXTR_NOOP("File"), XXTR_NOOP("Show extracted files in Finder"), XFU_SHELL_REVEAL_OUTPUT},
+                     {XXTR_NOOP("File"), NULL, 0},
+                     {XXTR_NOOP("File"), XXTR_NOOP("Exit"), XFU_SHELL_QUIT},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Up one folder"), XFU_SHELL_UP},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Top folder"), XFU_SHELL_ROOT},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Refresh"), XFU_SHELL_REFRESH},
+                     {XXTR_NOOP("View"), NULL, 0},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Select all files"), XFU_SHELL_SELECT_ALL},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Clear selection"), XFU_SHELL_SELECT_NONE},
+                     {XXTR_NOOP("View"), NULL, 0},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Show all details"), XFU_SHELL_ADVANCED},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Operation log"), XFU_SHELL_LOG},
+                     {XXTR_NOOP("View"), XXTR_NOOP("Clear log"), XFU_SHELL_CLEAR_LOG},
+                     {XXTR_NOOP("Tools"), XXTR_NOOP("Information"), XFU_SHELL_INFO},
+                     {XXTR_NOOP("Tools"), XXTR_NOOP("Copy path in archive"), XFU_SHELL_COPY},
+                     {XXTR_NOOP("Tools"), XXTR_NOOP("Find password"), XFU_SHELL_GET_PASSWORD},
+                     {XXTR_NOOP("Tools"), XXTR_NOOP("Keep damaged files"), XFU_SHELL_FORCE},
+                     {XXTR_NOOP("Tools"), NULL, 0},
+                     {XXTR_NOOP("Tools"), XXTR_NOOP("Cancel operation"), XFU_SHELL_CANCEL},
+                     {XXTR_NOOP("Tools"), NULL, 0},
+                     {XXTR_NOOP("Tools"), XXTR_NOOP("Options..."), XFU_SHELL_OPTIONS},
+                     {XXTR_NOOP("Help"), XXTR_NOOP("Keyboard shortcuts..."), XFU_SHELL_SHORTCUTS},
+                     {XXTR_NOOP("Help"), XXTR_NOOP("Supported file types..."), XFU_SHELL_FORMATS},
+                     {XXTR_NOOP("Help"), NULL, 0},
+                     {XXTR_NOOP("Help"), XXTR_NOOP("About XFileUnpacker..."), XFU_SHELL_ABOUT}};
 
 static int command_enabled(const xfu_native_shell *shell, xfu_shell_action action)
 {
@@ -222,19 +223,19 @@ static xxwidgets_status set_menu(xfu_native_shell *shell)
     for (i = 0; i < sizeof(menu_commands) / sizeof(menu_commands[0]); ++i) {
         const struct menu_command *command = &menu_commands[i];
         if (command->action == XFU_SHELL_RECENT_FIRST) {
-            size_t j, added = shell->recent ? xxwidgets_recent_files_menu_items(shell->recent, command->menu, XFU_SHELL_RECENT_FIRST, XFU_SHELL_RECENT_CLEAR,
+            size_t j, added = shell->recent ? xxwidgets_recent_files_menu_items(shell->recent, XXTR(command->menu), XFU_SHELL_RECENT_FIRST, XFU_SHELL_RECENT_CLEAR,
                                                                                 items + count, XXWIDGETS_RECENT_FILES_MAX_LIMIT + 2, labels,
                                                                                 XXWIDGETS_RECENT_FILES_LABELS_SIZE)
                                             : 0;
             for (j = 0; j < added; ++j, ++count) {
-                submenus[count] = "Open recent";
+                submenus[count] = XXTR("Open recent");
                 shell->actions[count] = items[count].action;
                 if (shell->busy) items[count].enabled = 0;
             }
             continue;
         }
-        items[count].menu = command->menu;
-        items[count].label = command->label;
+        items[count].menu = XXTR(command->menu);
+        items[count].label = command->label ? XXTR(command->label) : NULL;
         items[count].action = command->action;
         items[count].enabled = command->label ? command_enabled(shell, command->action) : 0;
         shell->actions[count++] = command->action;
@@ -392,7 +393,8 @@ char *xfu_native_shell_shortcuts_text(const xfu_native_shell *shell)
             for (j = 0; menu_commands[i].label && j < shell->shortcut_count; ++j) {
                 NSString *label;
                 if (shell->shortcuts[j].action != (int)menu_commands[i].action || !key_text(shell->shortcuts[j].key)) continue;
-                label = [[NSString stringWithUTF8String:menu_commands[i].label] stringByReplacingOccurrencesOfString:@"..." withString:@""];
+                label = [[NSString stringWithUTF8String:XXTR(menu_commands[i].label)] stringByReplacingOccurrencesOfString:@"..." withString:@""];
+                label = [label stringByReplacingOccurrencesOfString:@"\u2026" withString:@""];
                 [text appendFormat:@"%@:  ", label];
                 append_key(text, shell->shortcuts[j].key, shell->shortcuts[j].modifiers);
                 [text appendString:@"\n"];
@@ -402,11 +404,54 @@ char *xfu_native_shell_shortcuts_text(const xfu_native_shell *shell)
     }
 }
 
+/* On a locked screen no window becomes main, and its menu bar is not put up. */
+static void smoke_become_main(xfu_native_shell *shell)
+{
+    NSWindow *window = (NSWindow *)xxwidgets_widget_native_handle(shell->window);
+    if (![window isMainWindow] && !find_item(shell, [NSApp mainMenu], XFU_SHELL_OPEN))
+        [[NSNotificationCenter defaultCenter] postNotificationName:NSWindowDidBecomeMainNotification object:window];
+    xfu_native_shell_sync(shell);
+}
+
+int xfu_native_shell_smoke_on_top(xxwidgets_widget *window)
+{
+    return [(NSWindow *)xxwidgets_widget_native_handle(window) level] == NSFloatingWindowLevel;
+}
+
+int xfu_native_shell_smoke_has_menu(xfu_native_shell *shell, const char *title)
+{
+    @autoreleasepool {
+        smoke_become_main(shell);
+        return [[NSApp mainMenu] indexOfItemWithTitle:[NSString stringWithUTF8String:title]] >= 0;
+    }
+}
+
+int xfu_native_shell_smoke_cut(xxwidgets_widget *widget)
+{
+    @autoreleasepool {
+        NSView *view = (NSView *)xxwidgets_widget_native_handle(widget);
+        CGFloat missing;
+        if (![view isKindOfClass:[NSControl class]]) return 0;
+        missing = [[(NSControl *)view cell] cellSize].width - NSWidth([view frame]);
+        return missing > 1 ? (int)ceil(missing) : 0;
+    }
+}
+
+int xfu_native_shell_smoke_heading(xxwidgets_widget *members, int column, const char *title)
+{
+    @autoreleasepool {
+        NSView *view = (NSView *)xxwidgets_widget_native_handle(members);
+        NSArray *columns = [view isKindOfClass:[NSTableView class]] ? [(NSTableView *)view tableColumns] : nil;
+        return column >= 0 && (NSUInteger)column < [columns count] &&
+               [[[[columns objectAtIndex:(NSUInteger)column] headerCell] stringValue] isEqualToString:[NSString stringWithUTF8String:title]];
+    }
+}
+
 int xfu_native_shell_smoke_checked(xfu_native_shell *shell, int action)
 {
     @autoreleasepool {
         NSMenuItem *item;
-        xfu_native_shell_sync(shell);
+        smoke_become_main(shell);
         item = find_item(shell, [NSApp mainMenu], action);
         return item ? [item state] == NSControlStateValueOn : -1;
     }
@@ -504,6 +549,7 @@ void xfu_native_shell_set_shortcuts(xfu_native_shell *shell, const xxwidgets_sho
 
 size_t xfu_native_shell_archive_menu_items(const xfu_native_shell *shell, xxwidgets_widget *browser, int busy, const char **items, xfu_shell_action *actions)
 {
+    static char labels[XFU_SHELL_ARCHIVE_MENU_MAX][256]; /* The items until the next call; one menu shows at a time. */
     xxwidgets_archive_browser_entry entry;
     const char *archive, *directory;
     size_t source, count = 0;
@@ -515,31 +561,33 @@ size_t xfu_native_shell_archive_menu_items(const xfu_native_shell *shell, xxwidg
     have_archive = archive && archive[0] && shell->archive_enabled;
     inside_folder = directory && directory[0];
 /* "~" shows an item disabled, "-" is a separator (xxwidgets_popup_menu). */
-#define ITEM(command, label, enabled)                  \
-    do {                                               \
-        actions[count] = (command);                    \
-        items[count++] = (enabled) ? label : "~" label; \
+#define ITEM(command, label, enabled)                                                                      \
+    do {                                                                                                   \
+        actions[count] = (command);                                                                        \
+        snprintf(labels[count], sizeof(labels[count]), "%s%s", (enabled) ? "" : "~", XXTR(label));         \
+        items[count] = labels[count];                                                                      \
+        ++count;                                                                                           \
     } while (0)
 #define SEPARATOR()              \
     do {                         \
         actions[count] = 0;      \
         items[count++] = "-";    \
     } while (0)
-    if (selected && entry.is_directory) ITEM(XFU_SHELL_ENTER_FOLDER, "Open folder", !busy);
-    else if (selected) ITEM(XFU_SHELL_INFO, "Information", 1);
-    else ITEM(XFU_SHELL_OPEN, "Open archive...", !busy);
+    if (selected && entry.is_directory) ITEM(XFU_SHELL_ENTER_FOLDER, XXTR_NOOP("Open folder"), !busy);
+    else if (selected) ITEM(XFU_SHELL_INFO, XXTR_NOOP("Information"), 1);
+    else ITEM(XFU_SHELL_OPEN, XXTR_NOOP("Open archive..."), !busy);
     SEPARATOR();
-    ITEM(XFU_SHELL_EXTRACT, "Extract entire archive...", have_archive && !busy);
-    ITEM(XFU_SHELL_EXTRACT_SELECTED, "Extract only selected...", have_archive && !busy && xxwidgets_archivebrowser_selection_count(browser) > 0);
-    ITEM(XFU_SHELL_TEST, "Test archive", have_archive && !busy);
+    ITEM(XFU_SHELL_EXTRACT, XXTR_NOOP("Extract entire archive..."), have_archive && !busy);
+    ITEM(XFU_SHELL_EXTRACT_SELECTED, XXTR_NOOP("Extract only selected..."), have_archive && !busy && xxwidgets_archivebrowser_selection_count(browser) > 0);
+    ITEM(XFU_SHELL_TEST, XXTR_NOOP("Test archive"), have_archive && !busy);
     SEPARATOR();
-    if (selected) ITEM(XFU_SHELL_COPY, "Copy path in archive", 1);
-    if (selected && entry.is_directory) ITEM(XFU_SHELL_INFO, "Information", have_archive);
-    if (!selected) ITEM(XFU_SHELL_INFO, "Archive information", have_archive);
+    if (selected) ITEM(XFU_SHELL_COPY, XXTR_NOOP("Copy path in archive"), 1);
+    if (selected && entry.is_directory) ITEM(XFU_SHELL_INFO, XXTR_NOOP("Information"), have_archive);
+    if (!selected) ITEM(XFU_SHELL_INFO, XXTR_NOOP("Archive information"), have_archive);
     SEPARATOR();
-    ITEM(XFU_SHELL_UP, "Up one folder", inside_folder && !busy);
-    ITEM(XFU_SHELL_ROOT, "Top folder", inside_folder && !busy);
-    ITEM(XFU_SHELL_REFRESH, "Refresh", have_archive && !busy);
+    ITEM(XFU_SHELL_UP, XXTR_NOOP("Up one folder"), inside_folder && !busy);
+    ITEM(XFU_SHELL_ROOT, XXTR_NOOP("Top folder"), inside_folder && !busy);
+    ITEM(XFU_SHELL_REFRESH, XXTR_NOOP("Refresh"), have_archive && !busy);
 #undef ITEM
 #undef SEPARATOR
     return count;
@@ -558,9 +606,14 @@ int xfu_native_shell_archive_menu(xfu_native_shell *shell, xxwidgets_widget *bro
     return 1;
 }
 
+void xfu_native_shell_set_on_top(xxwidgets_widget *window, int on_top)
+{
+    [(NSWindow *)xxwidgets_widget_native_handle(window) setLevel:on_top ? NSFloatingWindowLevel : NSNormalWindowLevel];
+}
+
 void xfu_native_shell_information(xxwidgets_widget *window, const char *text)
 {
-    (void)xxwidgets_text_dialog(window, "XFileUnpacker - Information", text);
+    (void)xxwidgets_text_dialog(window, XXTR("XFileUnpacker - Information"), text);
 }
 
 void xfu_native_shell_fit_columns(xfu_native_shell *shell, xxwidgets_widget *browser)
@@ -610,7 +663,7 @@ int xfu_native_shell_smoke_menu(xfu_native_shell *shell, int action, int choose)
 {
     @autoreleasepool {
         NSMenuItem *item;
-        xfu_native_shell_sync(shell);
+        smoke_become_main(shell);
         item = find_item(shell, [NSApp mainMenu], action);
         if (!item) return -1;
         [[item menu] update]; /* Validates, as opening the menu does. */

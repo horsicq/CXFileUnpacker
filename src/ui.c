@@ -10,6 +10,7 @@
 #include "../assets/icons/xfileunpacker_rgba.h"
 #include "metadata.h"
 #include "information.h"
+#include <xxwidgets/xxwidgets_tr.h>
 #include "supported_types.h"
 #include "xxfclib/formats/xx_format.h"
 #include "xxwidgets/xxwidgets_settings.h"
@@ -69,6 +70,14 @@ typedef pthread_t ui_thread;
 #define UI_SETTING_LOG_ON_ERROR "UI/LogOnError"
 #define UI_SETTING_SHOW_FOLDER "UI/ShowExtractedFolder"
 #define UI_SETTING_RECENT "UI/RememberRecent"
+#define UI_SETTING_RECENT_LIMIT "UI/RecentLimit"
+#define UI_SETTING_ON_TOP "UI/StayOnTop"
+#define UI_SETTING_KEEP_SIZE "UI/RememberWindowSize"
+#define UI_SETTING_WINDOW_SIZE "UI/WindowSize"
+#define UI_SETTING_SIZE_UNITS "UI/SizeUnits"
+#define UI_SETTING_LANGUAGE "UI/Language"
+#define UI_SETTING_FONT "UI/Font/" /* Followed by the role. */
+#define UI_CATALOG_PREFIX "xfileunpacker_"
 
 typedef struct ui_job {
     xfu_request request;
@@ -163,6 +172,12 @@ typedef struct ui_state {
     int archive_encrypted, encryption_smoke;
     unsigned encryption_notices;
     uint64_t progress_smoke_started;
+    const char *translation; /* --translation's catalog. */
+    size_t translation_line; /* Where that catalog is damaged. */
+    int translated, translation_failed, translation_missing;
+    xxwidgets_font_options fonts;
+    size_t options_page;
+    int size_units; /* 0 as the system's file manager, 1 decimal, 2 binary. */
     int running, closing, smoke, exit_code, columns, rows, layout_ready, log_visible, busy, advanced_visible, force_enabled, options_requested, about_requested,
         formats_requested, browse_requested;
     xxwidgets_widget *busy_focus;    /* Control that started the running operation. */
@@ -192,6 +207,7 @@ static inline bool handle_equal(xx_unpack_handle_t a, xx_unpack_handle_t b)
 }
 
 static void layout(ui_state *ui, int columns, int rows);
+static void resize_native(ui_state *ui);
 #ifdef __APPLE__
 static void remember_recent(ui_state *ui, const char *path);
 #endif
@@ -242,19 +258,21 @@ static uint64_t progress_clock(void)
 
 static int create_about(ui_state *ui)
 {
+    char version[96];
     if (xxwidgets_about_dialog_create(&ui->about) != XXWIDGETS_OK) return 0;
+    snprintf(version, sizeof(version), XXTRF("Version %s"), XFILEUNPACKER_VERSION);
 #define ABOUT(field, text)                                                                     \
     do {                                                                                       \
         if (xxwidgets_about_dialog_set_text(ui->about, field, text) != XXWIDGETS_OK) return 0; \
     } while (0)
-    ABOUT(XXWIDGETS_ABOUT_TITLE, "About XFileUnpacker");
+    ABOUT(XXWIDGETS_ABOUT_TITLE, XXTR("About XFileUnpacker"));
     ABOUT(XXWIDGETS_ABOUT_PROGRAM_NAME, "XFileUnpacker");
-    ABOUT(XXWIDGETS_ABOUT_VERSION, "Version " XFILEUNPACKER_VERSION);
-    ABOUT(XXWIDGETS_ABOUT_DESCRIPTION, "Archive browser and unpacker.\nConsole, desktop and terminal interfaces.");
+    ABOUT(XXWIDGETS_ABOUT_VERSION, version);
+    ABOUT(XXWIDGETS_ABOUT_DESCRIPTION, XXTR("Archive browser and unpacker.\nConsole, desktop and terminal interfaces."));
     ABOUT(XXWIDGETS_ABOUT_COPYRIGHT, "Copyright (c) 2026 hors <horsicq@gmail.com>");
     ABOUT(XXWIDGETS_ABOUT_WEBSITE, "https://github.com/horsicq");
-    ABOUT(XXWIDGETS_ABOUT_LICENSE, "MIT License");
-    ABOUT(XXWIDGETS_ABOUT_CREDITS, "Built with xxwidgets and xxfclib.\nSee the distributed licenses for third-party components.");
+    ABOUT(XXWIDGETS_ABOUT_LICENSE, XXTR("MIT License"));
+    ABOUT(XXWIDGETS_ABOUT_CREDITS, XXTR("Built with xxwidgets and xxfclib.\nSee the distributed licenses for third-party components."));
 #undef ABOUT
     return xxwidgets_about_dialog_set_image(ui->about, xfu_icon_rgba, XFU_ICON_WIDTH, XFU_ICON_HEIGHT, XFU_ICON_WIDTH * 4) == XXWIDGETS_OK;
 }
@@ -598,7 +616,7 @@ static void job_progress(void *user, uint64_t completed, uint64_t total, const c
         xx_pd_record *record = &job->worker_progress.records[job->overall_level];
         record->total = total;
         /* The end of a long name (the member) stays, cut at a whole character. */
-        if (name || !record->status[0]) xxwidgets_process_status_tail(record->status, sizeof(record->status), copy && copy[0] ? copy : "Archive members");
+        if (name || !record->status[0]) xxwidgets_process_status_tail(record->status, sizeof(record->status), copy && copy[0] ? copy : XXTR("Archive members"));
         xx_pd_set_current(&job->worker_progress, job->overall_level, completed);
     }
     mutex_lock(&job->mutex);
@@ -728,8 +746,8 @@ static void drain_logs(ui_state *ui, ui_job *job)
     job->logs_dropped = 0;
     mutex_unlock(&job->mutex);
     if (dropped) {
-        char notice[96];
-        snprintf(notice, sizeof(notice), "%zu log line(s) not shown (logged faster than displayed).", dropped);
+        char notice[256];
+        snprintf(notice, sizeof(notice), XXTRN("%zu log line not shown (logged faster than displayed).", "%zu log lines not shown (logged faster than displayed).", dropped), dropped);
         append_log_line(ui, notice);
     }
     for (i = 0; i < count; ++i) {
@@ -889,7 +907,7 @@ static int set_beside_output(ui_state *ui)
     archive = widget_text(ui->archive_path);
     if (archive && archive[0]) target = xfu_output_beside_archive(archive);
     if (target && xxwidgets_widget_set_text(ui->output_dir, target) == XXWIDGETS_OK) done = 1;
-    else show_status(ui, "Cannot choose a folder next to this archive.");
+    else show_status(ui, XXTR("Cannot choose a folder next to this archive."));
     free(target);
     free(archive);
     return done;
@@ -897,14 +915,17 @@ static int set_beside_output(ui_state *ui)
 
 static void show_status(ui_state *ui, const char *message)
 {
+    const char *format = XXTRF("[Encrypted] %s");
+    size_t capacity;
     char *marked;
     if (!ui->archive_encrypted) {
         xxwidgets_widget_set_text(ui->status, message);
         return;
     }
-    marked = (char *)malloc(strlen(message) + 13);
+    capacity = strlen(format) + strlen(message) + 1;
+    marked = (char *)malloc(capacity);
     if (!marked) return;
-    sprintf(marked, "[Encrypted] %s", message);
+    snprintf(marked, capacity, format, message);
     xxwidgets_widget_set_text(ui->status, marked);
     free(marked);
 }
@@ -912,7 +933,7 @@ static void show_status(ui_state *ui, const char *message)
 static void set_encryption_marker(ui_state *ui, int encrypted)
 {
     ui->archive_encrypted = encrypted;
-    xxwidgets_widget_set_text(ui->members_label, encrypted ? "Archive members (encrypted)" : "Archive members");
+    xxwidgets_widget_set_text(ui->members_label, encrypted ? XXTR("Archive members (encrypted)") : XXTR("Archive members"));
 }
 
 /* Called only on the UI thread after the worker and its progress dialog have
@@ -920,28 +941,33 @@ static void set_encryption_marker(ui_state *ui, int encrypted)
  * started implicitly and hundreds of encrypted members produce one notice. */
 static int show_encryption_notice(ui_state *ui, xfu_encryption_status status)
 {
-    const char *message = status == XFU_ENCRYPTION_PASSWORD_REJECTED
-                              ? "This archive contains encrypted files. The supplied password could not unlock the archive or selected files.\n\n"
-                                "Check the password in the Password field, then try again. Damaged encrypted data can also cause this failure."
-                          : status == XFU_ENCRYPTION_PASSWORD_REQUIRED ? "This archive is encrypted. A password is required to open the archive or selected files.\n\n"
-                                                                         "Enter the password in the Password field, then try the operation again."
-                                                                       : "Files in this archive are encrypted.\n\n"
-                                                                         "Enter a password in the Password field before testing or extracting them.";
+    const char *title = XXTR("Encrypted archive");
+    const char *message =
+        status == XFU_ENCRYPTION_PASSWORD_REJECTED
+            ? XXTR("This archive contains encrypted files. The supplied password could not unlock the archive or selected files.\n\n"
+                   "Check the password in the Password field, then try again. Damaged encrypted data can also cause this failure.")
+        : status == XFU_ENCRYPTION_PASSWORD_REQUIRED
+            ? XXTR("This archive is encrypted. A password is required to open the archive or selected files.\n\n"
+                   "Enter the password in the Password field, then try the operation again.")
+            : XXTR("Files in this archive are encrypted.\n\n"
+                   "Enter a password in the Password field before testing or extracting them.");
     int okay = 1;
     if (ui->closing) return 1;
     if (ui->encryption_smoke) encryption_smoke_trace("opening notice status=%d native=%d job=%p busy=%d", (int)status, desktop_shell(ui), (void *)ui->job, ui->busy);
     ++ui->encryption_notices;
 #ifdef _WIN32
     if (desktop_shell(ui)) {
-        wchar_t wide[1024];
-        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, message, -1, wide, 1024)) okay = 0;
+        wchar_t wide[1024], caption[128];
+        if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, message, -1, wide, 1024) ||
+            !MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, title, -1, caption, 128))
+            okay = 0;
         else {
-            okay = MessageBoxW((HWND)xxwidgets_widget_native_handle(ui->window), wide, L"Encrypted archive", MB_OK | MB_ICONINFORMATION) != 0;
+            okay = MessageBoxW((HWND)xxwidgets_widget_native_handle(ui->window), wide, caption, MB_OK | MB_ICONINFORMATION) != 0;
         }
     } else
 #endif
-        okay = xxwidgets_text_dialog(ui->window, "Encrypted archive", message) == XXWIDGETS_OK;
-    if (!okay) show_status(ui, "Encrypted archive: enter a password; the notice could not be displayed.");
+        okay = xxwidgets_text_dialog(ui->window, title, message) == XXWIDGETS_OK;
+    if (!okay) show_status(ui, XXTR("Encrypted archive: enter a password; the notice could not be displayed."));
     if (!ui->closing && xxwidgets_widget_focus(ui->password) != XXWIDGETS_OK) okay = 0;
     if (ui->encryption_smoke) encryption_smoke_trace("notice returned okay=%d focus=%d", okay, xxwidgets_widget_has_focus(ui->password));
     return okay;
@@ -990,7 +1016,7 @@ static int set_automatic_password(ui_state *ui, const char *password)
     free_password(ui->automatic_password_display);
     ui->automatic_password = raw;
     ui->automatic_password_display = display;
-    xxwidgets_widget_set_text(ui->password_label, escaped ? "Password (escaped):" : "Password:");
+    xxwidgets_widget_set_text(ui->password_label, escaped ? XXTR("Password (escaped):") : XXTR("Password:"));
     return 1;
 }
 
@@ -1001,7 +1027,7 @@ static void password_edited(ui_state *ui)
     free_password(ui->automatic_password);
     free_password(ui->automatic_password_display);
     ui->automatic_password = ui->automatic_password_display = NULL;
-    xxwidgets_widget_set_text(ui->password_label, "Password:");
+    xxwidgets_widget_set_text(ui->password_label, XXTR("Password:"));
 }
 
 static int password_archive_changed(ui_state *ui, const char *archive)
@@ -1019,8 +1045,8 @@ static int password_archive_changed(ui_state *ui, const char *archive)
     free(ui->password_listed_archive);
     ui->password_listed_archive = NULL;
     set_encryption_marker(ui, 0);
-    show_status(ui, desktop_shell(ui) && !archive[0] ? "Open an archive or drop it here." : "Ready.");
-    xxwidgets_widget_set_text(ui->metadata, desktop_shell(ui) ? "" : "No member selected.");
+    show_status(ui, desktop_shell(ui) && !archive[0] ? XXTR("Open an archive or drop it here.") : XXTR("Ready."));
+    xxwidgets_widget_set_text(ui->metadata, desktop_shell(ui) ? "" : XXTR("No member selected."));
     ++ui->password_archive_revision;
     return 1;
 }
@@ -1048,7 +1074,7 @@ static void autofill_selected_password(ui_state *ui, size_t index)
     if (xxwidgets_settings_get_bool(ui->settings, UI_SETTING_AUTOFILL, 1) && !(ui->job && ui->job->retrieve_password) && !ui->password_manual && index < ui->listed_count && ui->password_listed_archive && ui->password_archive &&
         !strcmp(ui->password_listed_archive, ui->password_archive) && ui->listed_entries[index].embedded_password &&
         !set_automatic_password(ui, ui->listed_entries[index].embedded_password))
-        show_status(ui, "Cannot display the recovered password.");
+        show_status(ui, XXTR("Cannot display the recovered password."));
 }
 
 static int autofill_listing_password(ui_state *ui, const ui_job *job)
@@ -1079,7 +1105,7 @@ static void append_log_line(ui_state *ui, const char *line)
 {
     if (xxwidgets_listbox_count(ui->log) >= UI_DISPLAY_LOGS) {
         xxwidgets_listbox_clear(ui->log);
-        xxwidgets_listbox_add(ui->log, "Earlier log lines discarded (1000-line display limit).");
+        xxwidgets_listbox_add(ui->log, XXTR("Earlier log lines discarded (1000-line display limit)."));
     }
     xxwidgets_listbox_add(ui->log, line);
 }
@@ -1134,10 +1160,20 @@ static void set_busy(ui_state *ui, int busy)
 static const char *command_name(xfu_command command)
 {
     switch (command) {
-        case XFU_COMMAND_LIST: return "Listing";
-        case XFU_COMMAND_EXTRACT: return "Extracting";
-        case XFU_COMMAND_TEST: return "Testing";
-        default: return "Working";
+        case XFU_COMMAND_LIST: return XXTR("Listing");
+        case XFU_COMMAND_EXTRACT: return XXTR("Extracting");
+        case XFU_COMMAND_TEST: return XXTR("Testing");
+        default: return XXTR("Working");
+    }
+}
+
+static const char *command_started(xfu_command command)
+{
+    switch (command) {
+        case XFU_COMMAND_LIST: return XXTR("Listing archive...");
+        case XFU_COMMAND_EXTRACT: return XXTR("Extracting archive...");
+        case XFU_COMMAND_TEST: return XXTR("Testing archive...");
+        default: return XXTR("Working...");
     }
 }
 
@@ -1146,7 +1182,7 @@ static void update_details(ui_state *ui, size_t index)
     size_t i;
     xxwidgets_listbox_clear(ui->details);
     if (!ui->advanced_visible || index >= ui->listed_count) return;
-    if (ui->listed_entries[index].is_encrypted) xxwidgets_listbox_add(ui->details, "Encryption: Encrypted");
+    if (ui->listed_entries[index].is_encrypted) xxwidgets_listbox_add(ui->details, XXTR("Encryption: Encrypted"));
     for (i = 0; i < ui->listed_entries[index].property_count; ++i) {
         const xfu_property *property = &ui->listed_entries[index].properties[i];
         size_t length = strlen(property->name) + strlen(property->value) + 3;
@@ -1167,23 +1203,23 @@ static size_t browser_listed(const ui_state *ui, size_t source)
 }
 
 /* "6 bytes", "12.3 KB": counted as the system's file manager counts. */
-static void readable_size(uint64_t size, char *text, size_t capacity)
+static void readable_size(const ui_state *ui, uint64_t size, char *text, size_t capacity)
 {
-    static const char *const units[] = {"KB", "MB", "GB", "TB", "PB", "EB"};
+    static const char *const units[] = {XXTR_NOOP("KB"), XXTR_NOOP("MB"), XXTR_NOOP("GB"), XXTR_NOOP("TB"), XXTR_NOOP("PB"), XXTR_NOOP("EB")};
 #ifdef __APPLE__
-    const double step = 1000;
+    const double step = ui->size_units == 2 ? 1024 : 1000;
 #else
-    const double step = 1024;
+    const double step = ui->size_units == 1 ? 1000 : 1024;
 #endif
     double value = (double)size;
     size_t unit = 0;
     if (value < step) {
-        snprintf(text, capacity, "%" PRIu64 " %s", size, size == 1 ? "byte" : "bytes");
+        snprintf(text, capacity, XXTRN("%u byte", "%u bytes", size), (unsigned)size);
         return;
     }
     /* 999.96 KB would be shown as "1000.0 KB": that is 1.0 MB. */
     for (value /= step; value >= step - 0.05 && unit + 1 < sizeof(units) / sizeof(units[0]); value /= step) ++unit;
-    snprintf(text, capacity, "%.1f %s", value, units[unit]);
+    snprintf(text, capacity, "%.1f %s", value, XXTR(units[unit]));
 }
 
 static void update_metadata(ui_state *ui)
@@ -1195,11 +1231,11 @@ static void update_metadata(ui_state *ui)
     if (xxwidgets_widget_kind(ui->members) == XXWIDGETS_ARCHIVEBROWSER) {
         xxwidgets_archive_browser_entry member;
         size_t selected_count = xxwidgets_archivebrowser_selection_count(ui->members);
-        char size[40] = "size unknown", packed[60] = "";
+        char size[96], packed[160] = "";
         if (xxwidgets_archivebrowser_get_selection(ui->members, &index, &member) != XXWIDGETS_OK || !member.path) {
-            char count[80];
+            char count[128];
             size_t visible = xxwidgets_archivebrowser_visible_count(ui->members);
-            if (visible || ui->listed_count) snprintf(count, sizeof(count), "%zu %s", visible, visible == 1 ? "item" : "items");
+            if (visible || ui->listed_count) snprintf(count, sizeof(count), XXTRN("%zu item", "%zu items", visible), visible);
             else count[0] = 0;
             xxwidgets_widget_set_text(ui->metadata, count);
             update_details(ui, SIZE_MAX);
@@ -1207,45 +1243,46 @@ static void update_metadata(ui_state *ui)
         }
         index = browser_listed(ui, index);
         autofill_selected_password(ui, index);
-        if (member.flags & XXWIDGETS_ARCHIVE_SIZE_KNOWN) readable_size(member.size, size, sizeof(size));
+        if (member.flags & XXWIDGETS_ARCHIVE_SIZE_KNOWN) readable_size(ui, member.size, size, sizeof(size));
+        else snprintf(size, sizeof(size), "%s", XXTR("size unknown"));
         if (member.flags & XXWIDGETS_ARCHIVE_PACKED_SIZE_KNOWN) {
-            char amount[40];
-            readable_size(member.packed_size, amount, sizeof(amount));
-            snprintf(packed, sizeof(packed), " (%s packed)", amount);
+            char amount[96];
+            readable_size(ui, member.packed_size, amount, sizeof(amount));
+            snprintf(packed, sizeof(packed), XXTRF(" (%s packed)"), amount);
         }
-        capacity = strlen(member.path) + 180;
+        capacity = strlen(member.path) + 512;
         message = (char *)malloc(capacity);
         if (!message) return;
         if (selected_count > 1)
-            snprintf(message, capacity, "%zu of %zu items selected", selected_count, xxwidgets_archivebrowser_visible_count(ui->members));
+            snprintf(message, capacity, XXTRF("%zu of %zu items selected"), selected_count, xxwidgets_archivebrowser_visible_count(ui->members));
         else
-            snprintf(message, capacity, "%s, %s%s%s", member.path, member.is_directory ? "folder" : size, member.is_directory ? "" : packed,
-                     index < ui->listed_count && ui->listed_entries[index].is_encrypted ? ", encrypted" : "");
+            snprintf(message, capacity, "%s, %s%s%s", member.path, member.is_directory ? XXTR("folder") : size, member.is_directory ? "" : packed,
+                     index < ui->listed_count && ui->listed_entries[index].is_encrypted ? XXTR(", encrypted") : "");
         xxwidgets_widget_set_text(ui->metadata, message);
         update_details(ui, index);
         free(message);
         return;
     }
     if (xxwidgets_archiveview_get_selection(ui->members, &index, &entry) != XXWIDGETS_OK || index == SIZE_MAX) {
-        xxwidgets_widget_set_text(ui->metadata, "No member selected.");
+        xxwidgets_widget_set_text(ui->metadata, XXTR("No member selected."));
         update_details(ui, SIZE_MAX);
         return;
     }
     autofill_selected_password(ui, index);
-    capacity = strlen(entry.path) + 192;
+    capacity = strlen(entry.path) + 640;
     message = (char *)malloc(capacity);
     if (!message) return;
     if (index < ui->listed_count) {
         const xfu_entry *details = &ui->listed_entries[index];
-        char packed[32], unpacked[32];
-        if (details->packed_size < 0) strcpy(packed, "unknown");
+        char packed[96], unpacked[96];
+        if (details->packed_size < 0) snprintf(packed, sizeof(packed), "%s", XXTR("unknown"));
         else snprintf(packed, sizeof(packed), "%" PRId64, details->packed_size);
-        if (details->unpacked_size < 0) strcpy(unpacked, "unknown");
+        if (details->unpacked_size < 0) snprintf(unpacked, sizeof(unpacked), "%s", XXTR("unknown"));
         else snprintf(unpacked, sizeof(unpacked), "%" PRId64, details->unpacked_size);
-        snprintf(message, capacity, "%s%s | %s | packed: %s; size: %s bytes", details->is_encrypted ? "Encrypted | " : "", details->name,
-                 details->is_directory ? "directory" : "file", packed, unpacked);
+        snprintf(message, capacity, XXTRF("%s%s | %s | packed: %s; size: %s bytes"), details->is_encrypted ? XXTR("Encrypted | ") : "", details->name,
+                 details->is_directory ? XXTR("directory") : XXTR("file"), packed, unpacked);
     } else {
-        snprintf(message, capacity, "%s | %s | %" PRIu64 " bytes", entry.path, entry.is_directory ? "directory" : "file", entry.size);
+        snprintf(message, capacity, XXTRF("%s | %s | %llu bytes"), entry.path, entry.is_directory ? XXTR("directory") : XXTR("file"), (unsigned long long)entry.size);
     }
     xxwidgets_widget_set_text(ui->metadata, message);
     update_details(ui, index);
@@ -1256,7 +1293,7 @@ static int apply_advanced(ui_state *ui, int checked)
 {
     if (xxwidgets_widget_kind(ui->members) == XXWIDGETS_ARCHIVEBROWSER && xxwidgets_archivebrowser_set_advanced(ui->members, checked) != XXWIDGETS_OK) {
         xxwidgets_widget_set_value(ui->advanced, ui->advanced_visible);
-        show_status(ui, "Cannot change metadata columns.");
+        show_status(ui, XXTR("Cannot change metadata columns."));
         return 0;
     }
     ui->advanced_visible = checked;
@@ -1269,13 +1306,12 @@ static int apply_advanced(ui_state *ui, int checked)
 /* The library/console reference, with a note on what this window leaves to xfu. */
 static char *ui_supported_types_text(size_t *count)
 {
-    static const char note[] =
-        "This window opens, tests and extracts existing archives.\n"
-        "Creating archives and the --reader options below need xfu:\n"
-        "  xfu a <archive> <file>...\n"
-        "  xfu <command> <archive> --reader <name>\n\n";
+    const char *note = XXTR("This window opens, tests and extracts existing archives.\n"
+                            "Creating archives and the --reader options below need xfu:\n"
+                            "  xfu a <archive> <file>...\n"
+                            "  xfu <command> <archive> --reader <name>\n\n");
     char *text = xfu_supported_types_text(count), *joined;
-    size_t prefix = sizeof(note) - 1, length;
+    size_t prefix = strlen(note), length;
     if (!text) return NULL;
     length = strlen(text);
     joined = (char *)malloc(prefix + length + 1);
@@ -1291,85 +1327,353 @@ static void show_supported_types(ui_state *ui)
 {
     char *text = ui_supported_types_text(NULL);
     if (!text) {
-        show_status(ui, "Not enough memory to show the file types.");
+        show_status(ui, XXTR("Not enough memory to show the file types."));
         return;
     }
-    if (xxwidgets_text_dialog(ui->window, "Supported file types", text) != XXWIDGETS_OK) show_status(ui, "Cannot show the supported file type dialog.");
+    if (xxwidgets_text_dialog(ui->window, XXTR("Supported file types"), text) != XXWIDGETS_OK) show_status(ui, XXTR("Cannot show the supported file type dialog."));
     free(text);
 }
 
-/* Options, by page. The terminal edition shows the shared ones in one list. */
+/* Options: the checkboxes by page; the choices are added after them. */
+enum { UI_PAGE_EXTRACTING = 0, UI_PAGE_WINDOW, UI_PAGE_LANGUAGE, UI_PAGE_FORMS, UI_PAGE_FONTS = UI_PAGE_FORMS, UI_PAGE_COUNT };
 static const struct ui_option {
     int page, desktop; /* desktop: only where the desktop shell does it. */
     const char *label, *key;
     int fallback;
-} ui_options[] = {{0, 0, "Extract into <archive>.unp next to the archive", UI_SETTING_EXTRACT_BESIDE, 1},
-                  {0, 0, "Keep the readable part of damaged files", UI_SETTING_FORCE, 1},
-                  {0, 0, "Fill in passwords found in the archive", UI_SETTING_AUTOFILL, 1},
+} ui_options[] = {{UI_PAGE_EXTRACTING, 0, XXTR_NOOP("Extract into <archive>.unp next to the archive"), UI_SETTING_EXTRACT_BESIDE, 1},
+                  {UI_PAGE_EXTRACTING, 0, XXTR_NOOP("Keep the readable part of damaged files"), UI_SETTING_FORCE, 1},
+                  {UI_PAGE_EXTRACTING, 0, XXTR_NOOP("Fill in passwords found in the archive"), UI_SETTING_AUTOFILL, 1},
 #ifdef __APPLE__
-                  {0, 1, "Show the extracted files in Finder when done", UI_SETTING_SHOW_FOLDER, 0},
+                  {UI_PAGE_EXTRACTING, 1, XXTR_NOOP("Show the extracted files in Finder when done"), UI_SETTING_SHOW_FOLDER, 0},
 #endif
-                  {1, 0, "Show all details of each file", UI_SETTING_ADVANCED, 0},
-                  {1, 1, "Show the operation log", UI_SETTING_LOG, 0},
-                  {1, 1, "Open the log when something goes wrong", UI_SETTING_LOG_ON_ERROR, 1},
+                  {UI_PAGE_WINDOW, 0, XXTR_NOOP("Show all details of each file"), UI_SETTING_ADVANCED, 0},
+                  {UI_PAGE_WINDOW, 1, XXTR_NOOP("Show the operation log"), UI_SETTING_LOG, 0},
+                  {UI_PAGE_WINDOW, 1, XXTR_NOOP("Open the log when something goes wrong"), UI_SETTING_LOG_ON_ERROR, 1},
+                  {UI_PAGE_WINDOW, 1, XXTR_NOOP("Keep the window above other windows"), UI_SETTING_ON_TOP, 0},
+                  {UI_PAGE_WINDOW, 1, XXTR_NOOP("Remember the window size"), UI_SETTING_KEEP_SIZE, 0},
 #ifdef __APPLE__
-                  {1, 1, "Remember recently opened archives", UI_SETTING_RECENT, 1},
+                  {UI_PAGE_WINDOW, 1, XXTR_NOOP("Remember recently opened archives"), UI_SETTING_RECENT, 1},
 #endif
 };
 #define UI_OPTION_COUNT (sizeof(ui_options) / sizeof(ui_options[0]))
+#define UI_LANGUAGE_CAPACITY 64
 
-/* The desktop dialog: a list of pages, each with its checkboxes. */
-static xxwidgets_status desktop_options_dialog(ui_state *ui, int *accepted)
+static int setting_text(const ui_state *ui, const char *key, char *text, size_t capacity)
 {
-    static const char *const titles[] = {"Extracting", "Window"};
-    xxwidgets_options_form_field fields[2][UI_OPTION_COUNT];
-    xxwidgets_form_page_values values[2];
-    xxwidgets_options_page pages[2];
-    size_t i, page, current = 0, used[2] = {0, 0};
+    const xx_settings_value *value = ui->settings ? xx_settings_get(ui->settings, key) : NULL;
+    text[0] = 0;
+    if (!value || value->type != XX_SETTINGS_VALUE_STRING || !value->data.buffer.data || value->data.buffer.size >= capacity) return 0;
+    memcpy(text, value->data.buffer.data, value->data.buffer.size);
+    text[value->data.buffer.size] = 0;
+    return 1;
+}
+
+/* An empty text removes the key: the default again. */
+static int save_setting_text(ui_state *ui, const char *key, const char *text)
+{
+    char stored[256];
+    xx_settings_value value;
+    setting_text(ui, key, stored, sizeof(stored));
+    if (!strcmp(stored, text)) return 1;
+    if (!text[0]) (void)xx_settings_remove(ui->settings, key);
+    else {
+        memset(&value, 0, sizeof(value));
+        value.type = XX_SETTINGS_VALUE_STRING;
+        value.data.buffer.data = text;
+        value.data.buffer.size = strlen(text);
+        if (xx_settings_set(ui->settings, key, &value) != XXFC_OK) return 0;
+    }
+    return xx_settings_save(ui->settings) == XXFC_OK;
+}
+
+/* A choice is stored as its position in a fixed list; 0 is the default. */
+static int setting_choice(const ui_state *ui, const char *key, int count)
+{
+    char text[8];
+    if (!setting_text(ui, key, text, sizeof(text)) || text[0] < '0' || text[0] >= '0' + count || text[1]) return 0;
+    return text[0] - '0';
+}
+
+static int save_setting_choice(ui_state *ui, const char *key, int choice)
+{
+    char text[2] = "";
+    if (choice > 0 && choice < 10) text[0] = (char)('0' + choice);
+    text[1] = 0;
+    return save_setting_text(ui, key, text);
+}
+
+/* Fonts are "size,bold,italic,family", as Detect It Easy's C edition keeps them. */
+static const char *const font_keys[XXWIDGETS_FONT_ROLE_COUNT] = {"Controls", "Tables", "Trees", "Text", "Hex", "Disasm"};
+
+static void load_fonts(ui_state *ui)
+{
+    size_t i;
+    (void)xxwidgets_font_options_init(&ui->fonts);
+    for (i = 0; i < XXWIDGETS_FONT_ROLE_COUNT; ++i) {
+        char key[64], text[192], family[128] = "";
+        unsigned int size = 0;
+        int bold = 0, italic = 0, used = 0;
+        snprintf(key, sizeof(key), UI_SETTING_FONT "%s", font_keys[i]);
+        if (!setting_text(ui, key, text, sizeof(text)) || sscanf(text, "%4u,%1d,%1d,%n", &size, &bold, &italic, &used) != 3 || !used) continue;
+        if (strlen(text + used) >= sizeof(family) || (size && (size < 4 || size > 96)) || bold < 0 || bold > 1 || italic < 0 || italic > 1) continue;
+        strcpy(ui->fonts.fonts[i].family, text + used);
+        ui->fonts.fonts[i].point_size = size;
+        ui->fonts.fonts[i].bold = bold;
+        ui->fonts.fonts[i].italic = italic;
+    }
+}
+
+/* Only what differs from the defaults is stored. */
+static int save_fonts(ui_state *ui)
+{
+    xxwidgets_font_options defaults;
+    size_t i;
+    int okay = 1;
+    (void)xxwidgets_font_options_init(&defaults);
+    for (i = 0; i < XXWIDGETS_FONT_ROLE_COUNT; ++i) {
+        const xxwidgets_font *font = &ui->fonts.fonts[i], *usual = &defaults.fonts[i];
+        char key[64], text[192] = "";
+        snprintf(key, sizeof(key), UI_SETTING_FONT "%s", font_keys[i]);
+        if (strcmp(font->family, usual->family) || font->point_size != usual->point_size || !font->bold != !usual->bold || !font->italic != !usual->italic)
+            snprintf(text, sizeof(text), "%u,%d,%d,%s", font->point_size, font->bold != 0, font->italic != 0, font->family);
+        if (!save_setting_text(ui, key, text)) okay = 0;
+    }
+    return okay;
+}
+
+static int fonts_equal(const xxwidgets_font_options *a, const xxwidgets_font_options *b)
+{
+    size_t i;
+    for (i = 0; i < XXWIDGETS_FONT_ROLE_COUNT; ++i) {
+        const xxwidgets_font *x = &a->fonts[i], *y = &b->fonts[i];
+        if (strcmp(x->family, y->family) || x->point_size != y->point_size || !x->bold != !y->bold || !x->italic != !y->italic) return 0;
+    }
+    return 1;
+}
+
+/* The language of the interface, before any control exists: captions are
+ * copied into them. A catalog named by --translation or XFU_TRANSLATION must
+ * load; the Language setting's falls back to English with a note. */
+static int open_translation(ui_state *ui)
+{
+    char setting[32], *directory, *path;
+    const char *environment = getenv("XFU_TRANSLATION");
+    if (ui->smoke && !ui->translation) return xxwidgets_tr_open(ui->app, NULL, NULL, NULL) == XXWIDGETS_OK;
+    if (ui->translation || (environment && *environment)) {
+        if (xxwidgets_tr_open(ui->app, ui->translation, "XFU_TRANSLATION", &ui->translation_line) == XXWIDGETS_OK) {
+            ui->translated = 1;
+            return 1;
+        }
+        ui->translation_failed = 1;
+        return 0;
+    }
+    setting_text(ui, UI_SETTING_LANGUAGE, setting, sizeof(setting));
+    directory = xxwidgets_tr_directory("XFileUnpacker", NULL, NULL);
+    path = xxwidgets_tr_setting_catalog(directory, UI_CATALOG_PREFIX, setting, NULL);
+    if (!path && xxwidgets_tr_language_find(setting)) ui->translation_missing = 1;
+    if (xxwidgets_tr_open(ui->app, path, NULL, NULL) != XXWIDGETS_OK) {
+        ui->translation_missing = 1;
+        (void)xxwidgets_tr_open(ui->app, NULL, NULL, NULL);
+    } else ui->translated = path != NULL;
+    free(path);
+    free(directory);
+    return 1;
+}
+
+/* System, English, then the languages that have a catalog (and the chosen
+ * one, so that OK does not change it). */
+static size_t language_choices(const char *current, const char **labels, const char **values, int *selected)
+{
+    char *directory = xxwidgets_tr_directory("XFileUnpacker", NULL, NULL);
+    size_t i, count = 0;
+    labels[count] = XXTR("System default");
+    values[count++] = XXWIDGETS_TR_SYSTEM;
+    labels[count] = "English";
+    values[count++] = XXWIDGETS_TR_ENGLISH;
+    for (i = 0; i < xxwidgets_tr_language_count() && count < UI_LANGUAGE_CAPACITY; ++i) {
+        const xxwidgets_tr_language *language = xxwidgets_tr_language_at(i);
+        char *path = xxwidgets_tr_catalog(directory, UI_CATALOG_PREFIX, language->code);
+        if (path || !strcmp(language->code, current)) {
+            labels[count] = language->name;
+            values[count++] = language->code;
+        }
+        free(path);
+    }
+    free(directory);
+    *selected = 0;
+    for (i = 0; i < count; ++i)
+        if (!strcmp(values[i], current)) *selected = (int)i;
+    return count;
+}
+
+/* The size of a cell, from the window, whose size is known in cells and in
+ * the system's units. It follows the Controls font. */
+static void measure_cells(ui_state *ui)
+{
+#if defined(_WIN32) || defined(__APPLE__)
+    xxwidgets_rect cells;
+    int width, height;
+    if (ui->backend != XXWIDGETS_BACKEND_NATIVE || xxwidgets_widget_get_rect(ui->window, &cells) != XXWIDGETS_OK || cells.width <= 0 || cells.height <= 0) return;
+#ifdef _WIN32
+    {
+        RECT client;
+        if (!GetClientRect((HWND)xxwidgets_widget_native_handle(ui->window), &client)) return;
+        width = client.right - client.left;
+        height = client.bottom - client.top;
+        if (width <= 0 || height <= 0) return;
+        ui->cell_width = (width + cells.width / 2) / cells.width;
+        ui->cell_height = (height + cells.height / 2) / cells.height;
+    }
+#else
+    if (xxwidgets_window_get_client_size(ui->window, &width, &height) != XXWIDGETS_OK) return;
+    ui->cell_width = (double)width / cells.width;
+    ui->cell_height = (double)height / cells.height;
+#endif
+#else
+    (void)ui;
+#endif
+}
+
+static int apply_fonts(ui_state *ui)
+{
+    if (xxwidgets_app_set_font_options(ui->app, &ui->fonts) != XXWIDGETS_OK) return 0;
+    if (!ui->layout_ready) return 1;
+    measure_cells(ui);
+    ui->window_columns = ui->window_rows = 0; /* Lay out again in the new cells. */
+    resize_native(ui);
+    return 1;
+}
+
+static void apply_window_options(ui_state *ui)
+{
+    ui->size_units = setting_choice(ui, UI_SETTING_SIZE_UNITS, 3);
+#ifdef XFU_DESKTOP_SHELL
+    if (desktop_shell(ui)) xfu_native_shell_set_on_top(ui->window, xxwidgets_settings_get_bool(ui->settings, UI_SETTING_ON_TOP, 0));
+#endif
+}
+
+#ifdef __APPLE__
+static size_t recent_limit(const ui_state *ui)
+{
+    static const size_t limits[] = {10, 5, 20};
+    return limits[setting_choice(ui, UI_SETTING_RECENT_LIMIT, 3)];
+}
+
+static int open_recent(ui_state *ui)
+{
+    xxwidgets_recent_files *recent = NULL;
+    size_t i;
+    if (ui->recent && xxwidgets_recent_files_limit(ui->recent) == recent_limit(ui)) return 1;
+    if (xxwidgets_recent_files_create(recent_limit(ui), &recent) != XXWIDGETS_OK) return 0;
+    /* The newest first; add puts each in front. */
+    for (i = ui->recent ? xxwidgets_recent_files_count(ui->recent) : 0; i-- > 0;) (void)xxwidgets_recent_files_add(recent, xxwidgets_recent_files_get(ui->recent, i));
+    if (!ui->recent && ui->recent_path) (void)xxwidgets_recent_files_load(recent, ui->recent_path);
+    xfu_native_shell_set_recent(ui->shell, recent);
+    xxwidgets_recent_files_destroy(ui->recent);
+    ui->recent = recent;
+    return 1;
+}
+#endif
+
+static xxwidgets_options_form_field *add_field(xxwidgets_form_page_values *page, xxwidgets_form_field_kind kind, const char *label)
+{
+    xxwidgets_options_form_field *field = &page->fields[page->count++];
+    field->kind = kind;
+    field->label = label;
+    return field;
+}
+
+static xxwidgets_options_form_field *add_choice(xxwidgets_form_page_values *page, const char *label, const char *const *items, size_t count, int value)
+{
+    xxwidgets_options_form_field *field = add_field(page, XXWIDGETS_FORM_COMBOBOX, label);
+    field->items = items;
+    field->item_count = count;
+    field->value = value;
+    return field;
+}
+
+/* A list of pages. The terminal edition has no fonts of its own, and shows
+ * only the options it follows. */
+static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
+{
+    static const char *const titles[UI_PAGE_FORMS] = {XXTR_NOOP("Extracting"), XXTR_NOOP("Window"), XXTR_NOOP("Language")};
+    const char *languages[UI_LANGUAGE_CAPACITY], *codes[UI_LANGUAGE_CAPACITY];
+    const char *units[3];
+#ifdef __APPLE__
+    static const char *const limits[] = {"10", "5", "20"};
+    xxwidgets_options_form_field *limit = NULL;
+#endif
+    xxwidgets_options_form_field fields[UI_PAGE_FORMS][UI_OPTION_COUNT + 4], *boxes[UI_OPTION_COUNT] = {0}, *size_units, *language;
+    xxwidgets_form_page_values values[UI_PAGE_FORMS];
+    xxwidgets_options_page pages[UI_PAGE_COUNT];
+    xxwidgets_font_options fonts = ui->fonts;
+    char current[32];
+    size_t i, page, count = UI_PAGE_FORMS;
+    int selected = 0, desktop = desktop_shell(ui), okay = 1;
     xxwidgets_status status;
     memset(fields, 0, sizeof(fields));
-    for (i = 0; i < UI_OPTION_COUNT; ++i) {
-        xxwidgets_options_form_field *field = &fields[ui_options[i].page][used[ui_options[i].page]++];
-        field->kind = XXWIDGETS_FORM_CHECKBOX;
-        field->label = ui_options[i].label;
-        field->default_value = ui_options[i].fallback;
-        field->value = xxwidgets_settings_get_bool(ui->settings, ui_options[i].key, ui_options[i].fallback);
-    }
-    for (page = 0; page < 2; ++page) {
+    for (page = 0; page < UI_PAGE_FORMS; ++page) {
         values[page].fields = fields[page];
-        values[page].count = used[page];
-        status = xxwidgets_options_page_form(&pages[page], titles[page], &values[page]);
+        values[page].count = 0;
+    }
+    for (i = 0; i < UI_OPTION_COUNT; ++i) {
+        if (ui_options[i].desktop && !desktop) continue;
+        boxes[i] = add_field(&values[ui_options[i].page], XXWIDGETS_FORM_CHECKBOX, XXTR(ui_options[i].label));
+        boxes[i]->default_value = ui_options[i].fallback;
+        boxes[i]->value = xxwidgets_settings_get_bool(ui->settings, ui_options[i].key, ui_options[i].fallback);
+    }
+#ifdef __APPLE__
+    if (desktop) limit = add_choice(&values[UI_PAGE_WINDOW], XXTR("Recent archives to remember:"), limits, 3, setting_choice(ui, UI_SETTING_RECENT_LIMIT, 3));
+#endif
+    units[0] = XXTR("As the system does");
+    units[1] = XXTR("1 KB = 1000 bytes");
+    units[2] = XXTR("1 KB = 1024 bytes");
+    size_units = add_choice(&values[UI_PAGE_WINDOW], XXTR("File sizes:"), units, 3, setting_choice(ui, UI_SETTING_SIZE_UNITS, 3));
+    setting_text(ui, UI_SETTING_LANGUAGE, current, sizeof(current));
+    i = language_choices(current, languages, codes, &selected);
+    language = add_choice(&values[UI_PAGE_LANGUAGE], XXTR("Interface language:"), languages, i, selected);
+    add_field(&values[UI_PAGE_LANGUAGE], XXWIDGETS_FORM_LABEL, XXTR("Another language is used the next time the program starts."));
+    for (page = 0; page < UI_PAGE_FORMS; ++page) {
+        status = xxwidgets_options_page_form(&pages[page], XXTR(titles[page]), &values[page]);
         if (status != XXWIDGETS_OK) return status;
     }
-    status = xxwidgets_options_pages_dialog(ui->window, "XFileUnpacker - Options", pages, 2, &current, accepted);
-    if (status != XXWIDGETS_OK || !*accepted) return status;
-    used[0] = used[1] = 0;
-    for (i = 0; i < UI_OPTION_COUNT; ++i) {
-        xxwidgets_status saved = xxwidgets_settings_set_bool(ui->settings, ui_options[i].key, fields[ui_options[i].page][used[ui_options[i].page]++].value != 0);
-        if (saved != XXWIDGETS_OK) status = saved;
+    if (ui->backend == XXWIDGETS_BACKEND_NATIVE) {
+        status = xxwidgets_options_page_fonts(&pages[UI_PAGE_FONTS], XXTR("Fonts"), &fonts);
+        if (status != XXWIDGETS_OK) return status;
+        pages[UI_PAGE_FONTS].height = 23;
+        count = UI_PAGE_COUNT;
     }
-    return status;
+    if (ui->options_page >= count) ui->options_page = 0;
+    status = xxwidgets_options_pages_dialog(ui->window, XXTR("XFileUnpacker - Options"), pages, count, &ui->options_page, accepted);
+    if (status != XXWIDGETS_OK || !*accepted) return status;
+    for (i = 0; i < UI_OPTION_COUNT; ++i)
+        if (boxes[i] && xxwidgets_settings_set_bool(ui->settings, ui_options[i].key, boxes[i]->value != 0) != XXWIDGETS_OK) okay = 0;
+    if (!save_setting_choice(ui, UI_SETTING_SIZE_UNITS, size_units->value)) okay = 0;
+#ifdef __APPLE__
+    if (limit && (!save_setting_choice(ui, UI_SETTING_RECENT_LIMIT, limit->value) || !open_recent(ui))) okay = 0;
+#endif
+    if (language->value != selected) {
+        if (!save_setting_text(ui, UI_SETTING_LANGUAGE, language->value > 0 ? codes[language->value] : "")) okay = 0;
+        else show_status(ui, XXTR("The new language is used the next time the program starts."));
+    }
+    if (count == UI_PAGE_COUNT && !fonts_equal(&fonts, &ui->fonts)) {
+        xxwidgets_font_options previous = ui->fonts;
+        ui->fonts = fonts;
+        if (!apply_fonts(ui)) {
+            ui->fonts = previous;
+            okay = 0;
+        } else if (!save_fonts(ui)) okay = 0;
+    }
+    return okay ? XXWIDGETS_OK : XXWIDGETS_PLATFORM_ERROR;
 }
 
 static void show_options(ui_state *ui)
 {
     int accepted = 0;
-    xxwidgets_status status;
     if (ui->job || ui->closing) return;
-    if (desktop_shell(ui)) status = desktop_options_dialog(ui, &accepted);
-    else {
-        xxwidgets_setting_option options[UI_OPTION_COUNT];
-        size_t i, count = 0;
-        for (i = 0; i < UI_OPTION_COUNT; ++i) {
-            if (ui_options[i].desktop) continue;
-            options[count].label = ui_options[i].label;
-            options[count].key = ui_options[i].key;
-            options[count++].default_value = ui_options[i].fallback;
-        }
-        status = xxwidgets_settings_options_dialog(ui->window, "XFileUnpacker - Options", ui->settings, options, count, &accepted);
-    }
-    if (status != XXWIDGETS_OK) show_status(ui, "Cannot open or save Options.");
+    if (options_dialog(ui, &accepted) != XXWIDGETS_OK) show_status(ui, XXTR("Cannot open or save Options."));
     if (!accepted) return;
+    apply_window_options(ui);
     ui->force_enabled = xxwidgets_settings_get_bool(ui->settings, UI_SETTING_FORCE, 1);
     xxwidgets_widget_set_value(ui->force, ui->force_enabled);
     if (apply_advanced(ui, xxwidgets_settings_get_bool(ui->settings, UI_SETTING_ADVANCED, 0))) {
@@ -1384,7 +1688,7 @@ static void change_advanced(ui_state *ui, int checked)
     if (!apply_advanced(ui, checked)) return;
     if (xxwidgets_settings_set_bool(ui->settings, UI_SETTING_ADVANCED, checked) != XXWIDGETS_OK) {
         apply_advanced(ui, previous);
-        show_status(ui, "Cannot save the Advanced setting.");
+        show_status(ui, XXTR("Cannot save the Advanced setting."));
     }
 }
 
@@ -1394,7 +1698,7 @@ static void change_force(ui_state *ui, int checked)
 {
     ui->force_enabled = checked;
     xxwidgets_widget_set_value(ui->force, checked);
-    if (xxwidgets_settings_set_bool(ui->settings, UI_SETTING_FORCE, checked) != XXWIDGETS_OK) show_status(ui, "Cannot save the Force setting.");
+    if (xxwidgets_settings_set_bool(ui->settings, UI_SETTING_FORCE, checked) != XXWIDGETS_OK) show_status(ui, XXTR("Cannot save the Force setting."));
 }
 
 /* Handle names are case-insensitive; punctuation separates words only.
@@ -1470,7 +1774,7 @@ static int parse_unpack_handle(const char *name, xx_unpack_handle_t *handle)
 
 static const char *unpack_handle_label(xx_unpack_handle_t type)
 {
-    return type.type == XX_FILE_TYPE_UNKNOWN ? "Automatic" : xx_format_unpack_handle_to_string(type);
+    return type.type == XX_FILE_TYPE_UNKNOWN ? XXTR("Automatic") : xx_format_unpack_handle_to_string(type);
 }
 
 static int populate_file_types(ui_state *ui, const ui_job *job)
@@ -1494,7 +1798,7 @@ static int populate_file_types(ui_state *ui, const ui_job *job)
     }
     for (i = 0; i < displayed; ++i) {
         xx_unpack_handle_t type = job->type_count ? job->file_types[i] : (xx_unpack_handle_t){XX_FILE_TYPE_UNKNOWN, XX_UNPACK_CARRIER_NONE};
-        const char *label = !job->type_count && job->archive_path[0] ? "No unpacker" : unpack_handle_label(type);
+        const char *label = !job->type_count && job->archive_path[0] ? XXTR("No unpacker") : unpack_handle_label(type);
         labels[i].data = xx_str_utf8_to_unicode(label);
         if (!labels[i].data) goto done;
         labels[i].length = wcslen(labels[i].data);
@@ -1578,9 +1882,10 @@ static int populate_members(ui_state *ui, ui_job *job)
                  * members stay listed. */
                 if (!hidden++) {
                     const char *name = job->unsafe_name ? job->unsafe_name : job->entries[i].name;
-                    size_t length = strlen(name) + 96;
+                    const char *format = XXTRF("Unsafe member path, not shown in the folder view: %s");
+                    size_t length = strlen(format) + strlen(name) + 1;
                     note = (char *)malloc(length);
-                    if (note) snprintf(note, length, "Unsafe member path, not shown in the folder view: %s", name);
+                    if (note) snprintf(note, length, format, name);
                 }
                 continue;
             }
@@ -1598,8 +1903,8 @@ static int populate_members(ui_state *ui, ui_job *job)
             member->modified = job->entries[i].modified;
             member->attributes = job->entries[i].attributes;
             if (job->entries[i].is_encrypted) {
-                const char *original = job->entries[i].attributes;
-                size_t length = strlen(original) + 14;
+                const char *original = job->entries[i].attributes, *word = XXTR("Encrypted");
+                size_t length = strlen(word) + strlen(original) + 3;
                 char *marked = (char *)malloc(length);
                 member->attributes = marked;
                 if (!marked) {
@@ -1613,7 +1918,7 @@ static int populate_members(ui_state *ui, ui_job *job)
                     free(note);
                     return 0;
                 }
-                snprintf(marked, length, "Encrypted%s%s", original[0] ? "; " : "", original);
+                snprintf(marked, length, "%s%s%s", word, original[0] ? "; " : "", original);
             }
             if (job->entries[i].property_count) {
                 size_t j;
@@ -1652,9 +1957,9 @@ static int populate_members(ui_state *ui, ui_job *job)
         ui->browser_count = shown;
         if (!hidden) free(sources);
         if (hidden) {
-            char more[64];
+            char more[128];
             if (hidden > 1) {
-                snprintf(more, sizeof(more), " (and %zu more)", hidden - 1);
+                snprintf(more, sizeof(more), XXTRF(" (and %zu more)"), hidden - 1);
                 if (note) {
                     char *grown = (char *)realloc(note, strlen(note) + strlen(more) + 1);
                     if (grown) {
@@ -1663,7 +1968,7 @@ static int populate_members(ui_state *ui, ui_job *job)
                     }
                 }
             }
-            append_log(ui, note ? note : "Unsafe member paths are not shown in the folder view.");
+            append_log(ui, note ? note : XXTR("Unsafe member paths are not shown in the folder view."));
             free(note);
         }
         {
@@ -1765,7 +2070,7 @@ static void expand_home_field(xxwidgets_widget *field)
 static int start_job(ui_state *ui, xfu_command command)
 {
     ui_job *job;
-    char message[80];
+    char message[256];
     int known_file, requested_type;
     int retrieve = command == XFU_COMMAND_LIST && ui->pending_password_retrieval;
     if (ui->job) return 0;
@@ -1776,23 +2081,23 @@ static int start_job(ui_state *ui, xfu_command command)
     ui->pending_password_retrieval = 0;
     job = (ui_job *)calloc(1, sizeof(*job));
     if (!job) {
-        show_status(ui, "Out of memory.");
+        show_status(ui, XXTR("Out of memory."));
         return 0;
     }
     if (!mutex_init(&job->mutex)) {
         free(job);
-        show_status(ui, "Cannot initialize worker.");
+        show_status(ui, XXTR("Cannot initialize worker."));
         return 0;
     }
     job->archive_path = widget_text(ui->archive_path);
     job->output_dir = widget_text(ui->output_dir);
     if (!job->archive_path || !job->output_dir) {
-        show_status(ui, "Out of memory.");
+        show_status(ui, XXTR("Out of memory."));
         job_destroy(job);
         return 0;
     }
     if (!job->archive_path[0]) {
-        show_status(ui, "Open an archive first.");
+        show_status(ui, XXTR("Open an archive first."));
         job_destroy(job);
         return 0;
     }
@@ -1818,7 +2123,7 @@ static int start_job(ui_state *ui, xfu_command command)
         }
     }
     if (!password_archive_changed(ui, job->archive_path) || (!retrieve && ui->password_manual && !password_snapshot(ui, &job->password))) {
-        show_status(ui, "Cannot read the archive password.");
+        show_status(ui, XXTR("Cannot read the archive password."));
         job_destroy(job);
         return 0;
     }
@@ -1883,12 +2188,12 @@ static int start_job(ui_state *ui, xfu_command command)
         initial.archive_path = "";
         initial.selected_type = (xx_unpack_handle_t){XX_FILE_TYPE_UNKNOWN, XX_UNPACK_CARRIER_NONE};
         if (!populate_file_types(ui, &initial)) {
-            show_status(ui, "Cannot reset the file type list.");
+            show_status(ui, XXTR("Cannot reset the file type list."));
             job_destroy(job);
             return 0;
         }
         if (!clear_members(ui)) {
-            show_status(ui, "Cannot clear the archive listing.");
+            show_status(ui, XXTR("Cannot clear the archive listing."));
             job_destroy(job);
             return 0;
         }
@@ -1899,13 +2204,13 @@ static int start_job(ui_state *ui, xfu_command command)
         size_t count = 0, i;
         ui->pending_extract_selected = 0;
         if (xxwidgets_archivebrowser_selected_sources(ui->members, NULL, 0, &count) != XXWIDGETS_OK || !count || count > SIZE_MAX / sizeof(*job->selected_records)) {
-            show_status(ui, "Select the files to extract first.");
+            show_status(ui, XXTR("Select the files to extract first."));
             job_destroy(job);
             return 0;
         }
         job->selected_records = (size_t *)malloc(count * sizeof(*job->selected_records));
         if (!job->selected_records || xxwidgets_archivebrowser_selected_sources(ui->members, job->selected_records, count, &count) != XXWIDGETS_OK) {
-            show_status(ui, "Cannot collect the selected members.");
+            show_status(ui, XXTR("Cannot collect the selected members."));
             job_destroy(job);
             return 0;
         }
@@ -1922,7 +2227,7 @@ static int start_job(ui_state *ui, xfu_command command)
 #else
     if (pthread_create(&job->thread, NULL, job_worker, job) != 0) {
 #endif
-        show_status(ui, "Cannot start archive worker.");
+        show_status(ui, XXTR("Cannot start archive worker."));
         job_destroy(job);
         return 0;
     }
@@ -1930,13 +2235,12 @@ static int start_job(ui_state *ui, xfu_command command)
     ui->job = job;
     set_busy(ui, 1);
     xxwidgets_widget_set_value(ui->progress, 0);
-    snprintf(message, sizeof(message), "%s archive...", command_name(command));
-    show_status(ui, message);
+    show_status(ui, command_started(command));
     if (command == XFU_COMMAND_EXTRACT) {
         xx_pd_struct snapshot = xx_pd_init();
         xxwidgets_status status;
         ui->progress_smoke_started = progress_clock();
-        status = xxwidgets_process_dialog(ui->window, "Extracting archive", &snapshot, job_dialog_update, ui);
+        status = xxwidgets_process_dialog(ui->window, XXTR("Extracting archive"), &snapshot, job_dialog_update, ui);
         /* A UI failure still delivers stop, and this controller owns joining.
          * Keep the job and its mutex alive until the worker has exited. */
         if (status != XXWIDGETS_OK) cancel_job(ui);
@@ -1945,7 +2249,7 @@ static int start_job(ui_state *ui, xfu_command command)
          * must not land on Extract and start it again. */
         if (job->cancel_requested && !ui->closing) ui->busy_focus = ui->members;
         if (status != XXWIDGETS_OK) {
-            snprintf(message, sizeof(message), "Progress dialog: %s", xxwidgets_status_string(status));
+            snprintf(message, sizeof(message), XXTRF("Progress dialog: %s"), xxwidgets_status_string(status));
             if (ui->progress_smoke) fprintf(stderr, "%s\n", message);
             append_log(ui, message);
             job->result = 2;
@@ -1967,7 +2271,7 @@ static void cancel_job(ui_state *ui)
     mutex_lock(&ui->job->mutex);
     ui->job->cancel_requested = 1;
     mutex_unlock(&ui->job->mutex);
-    show_status(ui, "Stopping archive worker...");
+    show_status(ui, XXTR("Stopping archive worker..."));
     ui->busy_focus = ui->members;
 }
 
@@ -2133,16 +2437,21 @@ static void show_job_status(ui_state *ui, ui_job *job, uint64_t completed, uint6
     const char *name = job->status_name ? job->status_name : "";
     /* No ' | ' before a member name that no read path has given yet. */
     const char *separator = name[0] ? " | " : "";
-    char *shown = percent >= 0 ? display_text(label[0] ? label : "Reading archive") : NULL;
+    char *shown = percent >= 0 ? display_text(label[0] ? label : XXTR("Reading archive")) : NULL;
     char stream[320] = "";
-    size_t capacity = strlen(name) + sizeof(stream) + 128;
+    size_t capacity = strlen(name) + sizeof(stream) + 256;
     char *message = (char *)malloc(capacity);
     if (percent >= 0 && shown) snprintf(stream, sizeof(stream), " | %s %d%%", shown, percent);
     free(shown);
     if (!message) return;
-    if (!job->status_counted) snprintf(message, capacity, "%s archive...%s", command_name(job->request.command), stream);
+    if (!job->status_counted) snprintf(message, capacity, "%s%s", command_started(job->request.command), stream);
     else if (total) snprintf(message, capacity, "%s: %" PRIu64 "/%" PRIu64 "%s%s%s", command_name(job->request.command), completed, total, stream, separator, name);
-    else snprintf(message, capacity, "%s: %" PRIu64 " member(s)%s%s%s", command_name(job->request.command), completed, stream, separator, name);
+    else {
+        /* "Listing: 12 members", then what is being read. */
+        char count[128];
+        snprintf(count, sizeof(count), XXTRN("%llu member", "%llu members", completed), (unsigned long long)completed);
+        snprintf(message, capacity, "%s: %s%s%s%s", command_name(job->request.command), count, stream, separator, name);
+    }
     show_status(ui, message);
     free(message);
 }
@@ -2150,9 +2459,9 @@ static void show_job_status(ui_state *ui, ui_job *job, uint64_t completed, uint6
 /* What a finished operation achieved, in a few words. */
 static void finished_text(const ui_job *job, char *text, size_t capacity)
 {
-    static const char *const messages[3][3] = {{"Archive opened.", "Opened, but parts are damaged. See the log.", "Could not open this archive. See the log."},
-                                               {"Test passed. No errors found.", "The test found problems. See the log.", "Could not test this archive. See the log."},
-                                               {"Extraction finished.", "Extracted, with problems. See the log.", "Could not extract. See the log."}};
+    static const char *const messages[3][3] = {{XXTR_NOOP("Archive opened."), XXTR_NOOP("Opened, but parts are damaged. See the log."), XXTR_NOOP("Could not open this archive. See the log.")},
+                                               {XXTR_NOOP("Test passed. No errors found."), XXTR_NOOP("The test found problems. See the log."), XXTR_NOOP("Could not test this archive. See the log.")},
+                                               {XXTR_NOOP("Extraction finished."), XXTR_NOOP("Extracted, with problems. See the log."), XXTR_NOOP("Could not extract. See the log.")}};
     int command = job->request.command == XFU_COMMAND_TEST ? 1 : job->request.command == XFU_COMMAND_EXTRACT ? 2 : 0;
     int result = job->result == 0 ? 0 : job->result == 1 ? 1 : 2;
     const char *folder = job->output_dir, *part;
@@ -2161,11 +2470,11 @@ static void finished_text(const ui_job *job, char *text, size_t capacity)
             if ((*part == '/' || *part == '\\') && part[1]) folder = part + 1;
         /* A longer name would not fit beside the file count. */
         if (folder[0] && strlen(folder) <= 24) {
-            snprintf(text, capacity, "Extracted to %s", folder);
+            snprintf(text, capacity, XXTRF("Extracted to %s"), folder);
             return;
         }
     }
-    snprintf(text, capacity, "%s", messages[command][result]);
+    snprintf(text, capacity, "%s", XXTR(messages[command][result]));
 }
 
 #ifdef __APPLE__
@@ -2189,7 +2498,7 @@ static void sync_shell(ui_state *ui)
     xfu_native_shell_set_checked(ui->shell, XFU_SHELL_LOG, ui->log_visible);
     if (ui->hint_shown != (!ui->listed_count && !ui->busy && !archive_actions(ui))) {
         ui->hint_shown = !ui->hint_shown;
-        xfu_native_shell_set_hint(ui->shell, ui->members, ui->hint_shown ? "Drop an archive here\nor choose Open to pick one" : NULL);
+        xfu_native_shell_set_hint(ui->shell, ui->members, ui->hint_shown ? XXTR("Drop an archive here\nor choose Open to pick one") : NULL);
     }
     xfu_native_shell_sync(ui->shell);
 }
@@ -2274,7 +2583,7 @@ static void drain_job(ui_state *ui)
     }
     if (job->have_file_types) keep_offered_types(ui, job);
     if ((!job->retrieve_password || (job->result == 0 && !cancelled && retrieval_current)) && job->have_file_types && !populate_file_types(ui, job)) {
-        append_log(ui, "Could not display the detected file types.");
+        append_log(ui, XXTR("Could not display the detected file types."));
         job->result = 2;
         display_ok = 0;
     }
@@ -2289,7 +2598,7 @@ static void drain_job(ui_state *ui)
                 !handle_equal(ui->selected_type, ui->startup_handle) || xxwidgets_combobox_get_current(ui->file_type, &value) != XXWIDGETS_OK ||
                 value.type != XX_VAR_TYPE_UINT32 || value.val.u32 != (uint32_t)ui->startup_handle.type) {
                 fputs("Startup unpack handle: controller/combobox selection mismatch.\n", stderr);
-                append_log(ui, "Could not select the requested unpack handle.");
+                append_log(ui, XXTR("Could not select the requested unpack handle."));
                 job->result = 2;
             } else fprintf(stderr, "Startup unpack handle: %s (%u)\n", unpack_handle_label(ui->startup_handle), (unsigned)ui->startup_handle.type);
         }
@@ -2312,7 +2621,7 @@ static void drain_job(ui_state *ui)
         char *current = keep ? current_member_path(ui, &occurrence, &current_directory) : NULL;
         if (!populate_members(ui, job)) {
             /* Only the view failed: a Test or Extract keeps its own result. */
-            append_log(ui, "Could not display archive members.");
+            append_log(ui, XXTR("Could not display archive members."));
             display_ok = 0;
             if (job->request.command == XFU_COMMAND_LIST) job->result = 2;
         } else if (keep) {
@@ -2325,16 +2634,16 @@ static void drain_job(ui_state *ui)
         free(directory);
         free(current);
     }
-    if (cancelled) show_status(ui, job->request.command == XFU_COMMAND_EXTRACT ? "Cancelled. Completed files are kept." : "Cancelled.");
+    if (cancelled) show_status(ui, job->request.command == XFU_COMMAND_EXTRACT ? XXTR("Cancelled. Completed files are kept.") : XXTR("Cancelled."));
     else if (!job->retrieve_password && job->request.command == XFU_COMMAND_LIST && job->have_file_types &&
              (job->not_archive || (!job->type_count && job->result != 2)) && !job->memory_error && display_ok) {
-        char friendly[96];
-        snprintf(friendly, sizeof(friendly), "%s: no archive members.", job->not_archive ? xx_format_file_type_to_string(job->not_archive_type) : "No unpacker");
+        char friendly[256];
+        snprintf(friendly, sizeof(friendly), XXTRF("%s: no archive members."), job->not_archive ? xx_format_file_type_to_string(job->not_archive_type) : XXTR("No unpacker"));
         show_status(ui, friendly);
         job->result = 0;
         xxwidgets_widget_set_value(ui->progress, 0);
     } else {
-        char finished[128];
+        char finished[256];
         finished_text(job, finished, sizeof(finished));
         show_status(ui, finished);
         if (job->result == 0) xxwidgets_widget_set_value(ui->progress, 100);
@@ -2352,9 +2661,9 @@ static void drain_job(ui_state *ui)
         remember_recent(ui, job->archive_path);
 #endif
     if (job->retrieve_password) {
-        if (!retrieval_current) show_status(ui, "Archive changed; password result discarded.");
-        else if (cancelled) show_status(ui, "Password retrieval cancelled; existing input kept.");
-        else if (job->result != 0) show_status(ui, "Password retrieval failed; existing input kept.");
+        if (!retrieval_current) show_status(ui, XXTR("Archive changed; password result discarded."));
+        else if (cancelled) show_status(ui, XXTR("Password retrieval cancelled; existing input kept."));
+        else if (job->result != 0) show_status(ui, XXTR("Password retrieval failed; existing input kept."));
         else retrieval_result = finish_password_retrieval(ui, job);
     }
     if (ui->password_smoke == 3 && job->retrieve_password) smoke_retrieval_finished(ui, job, retrieval_result);
@@ -2407,17 +2716,17 @@ static int browse_file(ui_state *ui, xxwidgets_widget *target)
         return ui->smoke_choice && xxwidgets_widget_set_text(target, ui->smoke_choice) == XXWIDGETS_OK;
     }
 #endif
-    status = xxwidgets_file_dialog(ui->window, XXWIDGETS_FILE_DIALOG_OPEN, "Open archive", current, &selected, &accepted);
+    status = xxwidgets_file_dialog(ui->window, XXWIDGETS_FILE_DIALOG_OPEN, XXTR("Open archive"), current, &selected, &accepted);
     free(current);
     if (status != XXWIDGETS_OK) {
-        show_status(ui, "Cannot show the file dialog.");
+        show_status(ui, XXTR("Cannot show the file dialog."));
         return 0;
     }
     if (!accepted) return 0;
     status = xxwidgets_widget_set_text(target, selected);
     free(selected);
     /* The field holds UTF-8; a name in another encoding cannot be shown there. */
-    if (status == XXWIDGETS_INVALID_ARGUMENT) show_status(ui, "The selected file name is not valid UTF-8; rename the file to open it here.");
+    if (status == XXWIDGETS_INVALID_ARGUMENT) show_status(ui, XXTR("The selected file name is not valid UTF-8; rename the file to open it here."));
     return status == XXWIDGETS_OK;
 }
 #endif
@@ -2527,7 +2836,7 @@ done:
 
 static int browse_file(ui_state *ui, xxwidgets_widget *target)
 {
-    wchar_t path[32768] = L"";
+    wchar_t path[32768] = L"", filter[128] = L"";
     OPENFILENAMEW dialog;
     char *current = widget_text(target), *selected;
     if (current && current[0]) MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, current, -1, path, 32768);
@@ -2535,7 +2844,9 @@ static int browse_file(ui_state *ui, xxwidgets_widget *target)
     memset(&dialog, 0, sizeof(dialog));
     dialog.lStructSize = sizeof(dialog);
     dialog.hwndOwner = (HWND)xxwidgets_widget_native_handle(ui->window);
-    dialog.lpstrFilter = L"All files\0*.*\0\0";
+    /* "All files", its pattern and an empty string, each with its NUL. */
+    if (MultiByteToWideChar(CP_UTF8, 0, XXTR("All files"), -1, filter, 120) > 0) memcpy(filter + wcslen(filter) + 1, L"*.*\0", 5 * sizeof(wchar_t));
+    dialog.lpstrFilter = filter[0] ? filter : NULL;
     dialog.lpstrFile = path;
     dialog.nMaxFile = 32768;
     dialog.Flags = OFN_EXPLORER | OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
@@ -2600,12 +2911,12 @@ static wchar_t *archive_folder_wide(ui_state *ui)
 static void native_extract_archive(ui_state *ui, int selected_only)
 {
     BROWSEINFOW dialog;
-    wchar_t path[MAX_PATH];
+    wchar_t path[MAX_PATH], title[256] = L"";
     PIDLIST_ABSOLUTE selected;
     native_folder_start start;
     HRESULT initialized;
     if (selected_only && !xxwidgets_archivebrowser_selection_count(ui->members)) {
-        show_status(ui, "Select the files to extract first.");
+        show_status(ui, XXTR("Select the files to extract first."));
         return;
     }
     /* Options > "Extract into <archive>.unp next to the archive": no dialog. */
@@ -2621,7 +2932,9 @@ static void native_extract_archive(ui_state *ui, int selected_only)
     dialog.hwndOwner = (HWND)xxwidgets_widget_native_handle(ui->window);
     start.owner = dialog.hwndOwner;
     start.folder = archive_folder_wide(ui);
-    dialog.lpszTitle = selected_only ? L"Extract the selected files and folders to this folder:" : L"Extract the entire archive to this folder:";
+    MultiByteToWideChar(CP_UTF8, 0, selected_only ? XXTR("Extract the selected files and folders to this folder:") : XXTR("Extract the entire archive to this folder:"), -1,
+                        title, 256);
+    dialog.lpszTitle = title;
     dialog.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;
     dialog.lpfn = native_folder_callback;
     dialog.lParam = (LPARAM)&start;
@@ -2666,7 +2979,7 @@ static void native_copy_path(ui_state *ui)
         CloseClipboard();
     }
     if (memory) GlobalFree(memory);
-    else show_status(ui, "Path copied.");
+    else show_status(ui, XXTR("Path copied."));
 }
 
 #endif
@@ -2682,7 +2995,7 @@ static void native_extract_archive(ui_state *ui, int selected_only)
     char *current, *selected = NULL;
     int accepted = 0;
     if (selected_only && !xxwidgets_archivebrowser_selection_count(ui->members)) {
-        show_status(ui, "Select the files to extract first.");
+        show_status(ui, XXTR("Select the files to extract first."));
         return;
     }
     /* Options > "Extract into <archive>.unp next to the archive": no dialog. */
@@ -2700,11 +3013,11 @@ static void native_extract_archive(ui_state *ui, int selected_only)
         xxwidgets_status status;
         /* Start beside the archive: the chooser opens a file's folder. */
         current = widget_text(ui->archive_path);
-        status = xxwidgets_file_dialog(ui->window, XXWIDGETS_FILE_DIALOG_FOLDER, selected_only ? "Extract the selected files to" : "Extract the archive to", current,
+        status = xxwidgets_file_dialog(ui->window, XXWIDGETS_FILE_DIALOG_FOLDER, selected_only ? XXTR("Extract the selected files to") : XXTR("Extract the archive to"), current,
                                        &selected, &accepted);
         free(current);
         if (status != XXWIDGETS_OK) {
-            show_status(ui, "Cannot show the folder dialog.");
+            show_status(ui, XXTR("Cannot show the folder dialog."));
             return;
         }
     }
@@ -2712,7 +3025,7 @@ static void native_extract_archive(ui_state *ui, int selected_only)
     if (xxwidgets_widget_set_text(ui->output_dir, selected) == XXWIDGETS_OK) {
         ui->pending_extract_selected = selected_only;
         ui->pending_command = XFU_COMMAND_EXTRACT;
-    } else show_status(ui, "The selected folder name is not valid UTF-8; choose another folder.");
+    } else show_status(ui, XXTR("The selected folder name is not valid UTF-8; choose another folder."));
     free(selected);
 }
 
@@ -2721,7 +3034,7 @@ static void native_copy_path(ui_state *ui)
     xxwidgets_archive_browser_entry entry;
     size_t source;
     if (xxwidgets_archivebrowser_get_selection(ui->members, &source, &entry) != XXWIDGETS_OK || !entry.path) {
-        show_status(ui, "Select a file first.");
+        show_status(ui, XXTR("Select a file first."));
         return;
     }
     if (ui->gui_smoke) {
@@ -2729,10 +3042,10 @@ static void native_copy_path(ui_state *ui)
         free(ui->smoke_copied);
         ui->smoke_copied = copy_text(entry.path);
     } else if (xxwidgets_clipboard_set_text(ui->window, entry.path) != XXWIDGETS_OK) {
-        show_status(ui, "Cannot copy the path.");
+        show_status(ui, XXTR("Cannot copy the path."));
         return;
     }
-    show_status(ui, "Path copied.");
+    show_status(ui, XXTR("Path copied."));
 }
 
 /* Puts an opened archive at the top of File > Open recent. The file is read
@@ -2758,7 +3071,7 @@ static void run_recent_action(ui_state *ui, int action)
     if (ui->job || ui->closing || !ui->recent) return;
     if (action == XFU_SHELL_RECENT_CLEAR) {
         xxwidgets_recent_files_clear(ui->recent);
-        show_status(ui, "Recent files cleared.");
+        show_status(ui, XXTR("Recent files cleared."));
     } else if (index != SIZE_MAX) {
         const char *path = xxwidgets_recent_files_get(ui->recent, index);
         if (path && access(path, F_OK) == 0) {
@@ -2766,9 +3079,9 @@ static void run_recent_action(ui_state *ui, int action)
             return;
         }
         (void)xxwidgets_recent_files_remove(ui->recent, index);
-        show_status(ui, "The file no longer exists; removed from the recent files.");
+        show_status(ui, XXTR("The file no longer exists; removed from the recent files."));
     } else return;
-    if (ui->recent_path && xxwidgets_recent_files_save(ui->recent, ui->recent_path) != XXWIDGETS_OK) show_status(ui, "Cannot save the recent files.");
+    if (ui->recent_path && xxwidgets_recent_files_save(ui->recent, ui->recent_path) != XXWIDGETS_OK) show_status(ui, XXTR("Cannot save the recent files."));
     xfu_native_shell_set_recent(ui->shell, ui->recent);
 }
 #endif
@@ -2785,7 +3098,7 @@ static void native_information(ui_state *ui)
     if (!archive) return;
     if (!archive[0]) {
         free(archive);
-        show_status(ui, "Open an archive first.");
+        show_status(ui, XXTR("Open an archive first."));
         return;
     }
     if (xxwidgets_archivebrowser_get_selection(ui->members, &source, &entry) == XXWIDGETS_OK && entry.path) {
@@ -2807,11 +3120,11 @@ static void native_information(ui_state *ui)
     }
     /* Selection and listing pointers are borrowed only until this synchronous
      * formatter returns; the modal dialog receives its own complete text. */
-    message = xfu_information_text(archive, ui->listed_entries, ui->listed_count, selection, ui->advanced_visible != 0);
+    message = xfu_information_text_translated(archive, ui->listed_entries, ui->listed_count, selection, ui->advanced_visible != 0, xxwidgets_tr_format);
     if (message) {
         xfu_native_shell_information(ui->window, message);
         free(message);
-    } else show_status(ui, "Cannot allocate archive information.");
+    } else show_status(ui, XXTR("Cannot allocate archive information."));
     free(archive);
 }
 
@@ -2824,7 +3137,7 @@ static void native_action(void *user, xfu_shell_action action, const char *path)
         if (action == XFU_SHELL_OPEN_PATH && !ui->job && ui->pending_command == XFU_COMMAND_NONE) {
             xxwidgets_widget_set_text(ui->archive_path, path);
             ui->pending_command = XFU_COMMAND_LIST;
-        } else if (!open_in_new_window(path)) show_status(ui, "Cannot open the dropped file in a new window.");
+        } else if (!open_in_new_window(path)) show_status(ui, XXTR("Cannot open the dropped file in a new window."));
     } else ui->pending_action = action;
 }
 
@@ -2855,17 +3168,17 @@ static int run_menu_action(ui_state *ui, xfu_shell_action action)
         case XFU_SHELL_CLEAR_LOG: xxwidgets_listbox_clear(ui->log); return 1;
         case XFU_SHELL_REVEAL_ARCHIVE:
             text = widget_text(ui->archive_path);
-            if (!text || !text[0]) show_status(ui, "Open an archive first.");
-            else if (!reveal_path(ui, text)) show_status(ui, "The archive is no longer there.");
+            if (!text || !text[0]) show_status(ui, XXTR("Open an archive first."));
+            else if (!reveal_path(ui, text)) show_status(ui, XXTR("The archive is no longer there."));
             free(text);
             return 1;
         case XFU_SHELL_REVEAL_OUTPUT:
-            if (!ui->last_output) show_status(ui, "Nothing has been extracted yet.");
-            else if (!reveal_path(ui, ui->last_output)) show_status(ui, "The extracted files are no longer there.");
+            if (!ui->last_output) show_status(ui, XXTR("Nothing has been extracted yet."));
+            else if (!reveal_path(ui, ui->last_output)) show_status(ui, XXTR("The extracted files are no longer there."));
             return 1;
         case XFU_SHELL_SHORTCUTS:
             text = xfu_native_shell_shortcuts_text(ui->shell);
-            if (!text || xxwidgets_text_dialog(ui->window, "Keyboard shortcuts", text) != XXWIDGETS_OK) show_status(ui, "Cannot show the keyboard shortcuts.");
+            if (!text || xxwidgets_text_dialog(ui->window, XXTR("Keyboard shortcuts"), text) != XXWIDGETS_OK) show_status(ui, XXTR("Cannot show the keyboard shortcuts."));
             free(text);
             return 1;
         default: return 0;
@@ -2905,7 +3218,7 @@ static void run_native_action(ui_state *ui)
         if (xxwidgets_settings_set_bool(ui->settings, UI_SETTING_LOG, visible) == XXWIDGETS_OK) {
             ui->log_visible = visible;
             layout(ui, ui->columns, ui->rows);
-        } else show_status(ui, "Cannot save the operation log setting.");
+        } else show_status(ui, XXTR("Cannot save the operation log setting."));
         return;
     }
     if (action == XFU_SHELL_COPY) {
@@ -2921,14 +3234,14 @@ static void run_native_action(ui_state *ui)
         return;
     }
     if (action == XFU_SHELL_ABOUT) {
-        if (xxwidgets_about_dialog_show(ui->about, ui->window) != XXWIDGETS_OK) show_status(ui, "Cannot show the About dialog.");
+        if (xxwidgets_about_dialog_show(ui->about, ui->window) != XXWIDGETS_OK) show_status(ui, XXTR("Cannot show the About dialog."));
         return;
     }
     if (ui->job || ui->closing) return;
     if (!archive_actions(ui) && (action == XFU_SHELL_EXTRACT || action == XFU_SHELL_EXTRACT_SELECTED || action == XFU_SHELL_TEST)) {
-        char message[128];
-        if (ui->selected_type.type == XX_FILE_TYPE_UNKNOWN) snprintf(message, sizeof(message), "Open an archive with a supported unpacker first.");
-        else snprintf(message, sizeof(message), "%s cannot be opened as an archive. Choose another unpacker.", unpack_handle_label(ui->selected_type));
+        char message[256];
+        if (ui->selected_type.type == XX_FILE_TYPE_UNKNOWN) snprintf(message, sizeof(message), "%s", XXTR("Open an archive with a supported unpacker first."));
+        else snprintf(message, sizeof(message), XXTRF("%s cannot be opened as an archive. Choose another unpacker."), unpack_handle_label(ui->selected_type));
         show_status(ui, message);
         return;
     }
@@ -2937,7 +3250,7 @@ static void run_native_action(ui_state *ui)
         int present = path && path[0];
         free(path);
         if (!present) {
-            show_status(ui, "Open an archive first.");
+            show_status(ui, XXTR("Open an archive first."));
             return;
         }
     }
@@ -3062,7 +3375,7 @@ static int install_native_shortcuts(ui_state *ui)
         free(utf8);
         if (okay) return 1;
     } else free(utf8);
-    show_status(ui, "Cannot apply shortcuts.ini. Using default shortcuts.");
+    show_status(ui, XXTR("Cannot apply shortcuts.ini. Using default shortcuts."));
     return install_command_shortcuts(ui, fallback, count);
 #else
     if (ui->smoke) return xxwidgets_window_set_shortcuts(ui->window, fallback, count) == XXWIDGETS_OK;
@@ -3080,7 +3393,7 @@ static int install_native_shortcuts(ui_state *ui)
     free(utf8);
     free(path);
     if (installed == XXWIDGETS_OK) return 1;
-    show_status(ui, "Cannot apply shortcuts.ini. Using default shortcuts.");
+    show_status(ui, XXTR("Cannot apply shortcuts.ini. Using default shortcuts."));
     return xxwidgets_window_set_shortcuts(ui->window, fallback, count) == XXWIDGETS_OK;
 #endif
 }
@@ -3135,9 +3448,33 @@ static void add_spacing(ui_state *ui, xxwidgets_widget *const *toolbar, size_t c
 }
 #endif
 
+/* The columns a control needs for its caption: base in English, for which
+ * the layout is made, and more for a longer translation. */
+static int caption_columns(const ui_state *ui, xxwidgets_widget *widget, int base)
+{
+    xxwidgets_metrics metrics;
+    int width, height, needed;
+    if (!ui->translated || xxwidgets_app_get_metrics(ui->app, &metrics) != XXWIDGETS_OK || metrics.cell_width < 1 ||
+        xxwidgets_widget_get_preferred_size(widget, &width, &height) != XXWIDGETS_OK)
+        return base;
+    /* A cell more: cells are not whole units everywhere. */
+    needed = metrics.unit_is_cell ? width : (width + metrics.cell_width - 1) / metrics.cell_width + 1;
+    return needed > base ? needed : base;
+}
+
+/* Widths for controls in a row of the given columns, a column between them:
+ * the needed ones, or the base ones when those do not fit. */
+static void row_columns(const ui_state *ui, xxwidgets_widget *const *widgets, const int *base, int count, int columns, int *widths)
+{
+    int i, total = count - 1;
+    for (i = 0; i < count; ++i) total += widths[i] = caption_columns(ui, widgets[i], base[i]);
+    if (total > columns)
+        for (i = 0; i < count; ++i) widths[i] = base[i];
+}
+
 static void layout(ui_state *ui, int columns, int rows)
 {
-    int extra, archive_height, log_height, details_height, gap, metadata_y, progress_y;
+    int extra, archive_height, log_height, details_height, gap, metadata_y, progress_y, members_width;
     int native_browse = ui->backend == XXWIDGETS_BACKEND_NATIVE;
     int browse_width;
     if (desktop_shell(ui)) {
@@ -3145,33 +3482,46 @@ static void layout(ui_state *ui, int columns, int rows)
                                       ui->help,          ui->log_toggle,   ui->cancel,         ui->options,      ui->about_button, ui->formats_button};
         xxwidgets_widget *toolbar[] = {ui->open, ui->extract, ui->test, ui->copy_path, ui->info};
         size_t i;
-        int log_rows, detail_rows;
+        int log_rows, detail_rows, button = SHELL_BUTTON, caption, password_caption, get_password;
         if (columns < SHELL_MIN_COLUMNS) columns = SHELL_MIN_COLUMNS;
         if (rows < 20) rows = 20;
         ui->columns = columns;
         ui->rows = rows;
         for (i = 0; i < sizeof(hidden) / sizeof(hidden[0]); ++i) xxwidgets_widget_set_visible(hidden[i], 0);
-        for (i = 0; i < sizeof(toolbar) / sizeof(toolbar[0]); ++i) rect(toolbar[i], 1 + (int)i * (SHELL_BUTTON + 1), 0, SHELL_BUTTON, 3);
+        for (i = 0; i < sizeof(toolbar) / sizeof(toolbar[0]); ++i) button = caption_columns(ui, toolbar[i], button);
+        if (button > SHELL_BUTTON + 4) button = SHELL_BUTTON + 4;
+        caption = caption_columns(ui, ui->type_label, SHELL_CAPTION);
+        if (caption > SHELL_CAPTION + 6) caption = SHELL_CAPTION + 6;
+        password_caption = caption_columns(ui, ui->password_label, SHELL_PASSWORD_CAPTION);
+        if (password_caption > SHELL_PASSWORD_CAPTION + 16) password_caption = SHELL_PASSWORD_CAPTION + 16;
+        get_password = caption_columns(ui, ui->get_password, SHELL_GET_PASSWORD);
+        if (get_password > SHELL_GET_PASSWORD + 12) get_password = SHELL_GET_PASSWORD + 12;
+        for (i = 0; i < sizeof(toolbar) / sizeof(toolbar[0]); ++i) rect(toolbar[i], 1 + (int)i * (button + 1), 0, button, 3);
         {
 #ifdef __APPLE__
             /* The two checkboxes stand side by side under the type. */
-            int label_x = 2 + 5 * (SHELL_BUTTON + 1), type_x = label_x + SHELL_CAPTION;
-            rect(ui->type_label, label_x, 1, SHELL_CAPTION, 1);
+            int label_x = 2 + 5 * (button + 1), type_x = label_x + caption, check_x = type_x;
+            int advanced = caption_columns(ui, ui->advanced, 11), force = caption_columns(ui, ui->force, 13);
+            if (check_x + advanced + force + 2 > columns) check_x = label_x; /* Long captions start under the label. */
+            if (check_x + advanced + force + 2 > columns) force = columns - check_x - advanced - 2;
+            rect(ui->type_label, label_x, 1, caption, 1);
             rect(ui->file_type, type_x, 1, columns - type_x - 1 > 30 ? 30 : columns - type_x - 1, 1);
-            rect(ui->advanced, type_x, 2, 11, 1);
-            rect(ui->force, type_x + 12, 2, 13, 1);
+            rect(ui->advanced, check_x, 2, advanced, 1);
+            rect(ui->force, check_x + advanced + 1, 2, force, 1);
 #else
-            int label_x = 2 + 5 * (SHELL_BUTTON + 1), type_x = label_x + SHELL_CAPTION, type_width = columns - type_x - SHELL_CHECK - 2;
+            int label_x = 2 + 5 * (button + 1), type_x = label_x + caption, advanced = caption_columns(ui, ui->advanced, SHELL_CHECK), type_width;
+            if (advanced > SHELL_CHECK + 6) advanced = SHELL_CHECK + 6;
+            type_width = columns - type_x - advanced - 2;
             if (type_width > 24) type_width = 24;
-            rect(ui->type_label, label_x, 1, SHELL_CAPTION, 1);
+            rect(ui->type_label, label_x, 1, caption, 1);
             rect(ui->file_type, type_x, 1, type_width, 1);
-            rect(ui->advanced, type_x + type_width + 1, 1, SHELL_CHECK, 1);
-            rect(ui->force, label_x, 2, SHELL_CHECK + 2, 1);
+            rect(ui->advanced, type_x + type_width + 1, 1, advanced, 1);
+            rect(ui->force, label_x, 2, caption_columns(ui, ui->force, SHELL_CHECK + 2), 1);
 #endif
         }
-        rect(ui->password_label, 1, 3, SHELL_PASSWORD_CAPTION, 1);
-        rect(ui->password, 1 + SHELL_PASSWORD_CAPTION, 3, columns - SHELL_PASSWORD_CAPTION - SHELL_GET_PASSWORD - 4, 1);
-        rect(ui->get_password, columns - SHELL_GET_PASSWORD - 1, 3, SHELL_GET_PASSWORD, 1);
+        rect(ui->password_label, 1, 3, password_caption, 1);
+        rect(ui->password, 1 + password_caption, 3, columns - password_caption - get_password - 4, 1);
+        rect(ui->get_password, columns - get_password - 1, 3, get_password, 1);
         log_rows = ui->log_visible ? 7 : 0;
         detail_rows = ui->advanced_visible ? (rows - log_rows - 10 < 6 ? rows - log_rows - 10 : 6) : 0;
         rect(ui->members, 0, 4, columns, rows - 5 - log_rows - detail_rows);
@@ -3215,16 +3565,22 @@ static void layout(ui_state *ui, int columns, int rows)
     rect(ui->password_label, 1, 2, 21, 1);
     rect(ui->password, 22, 2, columns - 41, 1);
     rect(ui->get_password, columns - 17, 2, 16, 1);
-    rect(ui->open, 1, 3, 11, 1);
-    rect(ui->extract, 13, 3, 13, 1);
-    rect(ui->test, 27, 3, 10, 1);
-    rect(ui->cancel, 38, 3, 10, 1);
-    rect(ui->quit, 49, 3, 10, 1);
-    rect(ui->force, columns - 17, 3, 16, 1);
-    rect(ui->advanced, columns - 17, 5, 16, 1);
-    rect(ui->options, columns - 30, 5, 12, 1);
-    rect(ui->about_button, columns - 41, 5, 10, 1);
-    rect(ui->formats_button, columns - 57, 5, 15, 1);
+    {
+        /* From the left, and from the right edge. */
+        xxwidgets_widget *const actions[] = {ui->open, ui->extract, ui->test, ui->cancel, ui->quit}, *const choices[] = {ui->formats_button, ui->about_button, ui->options, ui->advanced};
+        static const int action_base[] = {11, 13, 10, 10, 10}, choice_base[] = {15, 10, 12, 16};
+        int widths[5], force = caption_columns(ui, ui->force, 16), i, x = 1;
+        if (force > 20) force = 20;
+        row_columns(ui, actions, action_base, 5, columns - force - 3, widths);
+        for (i = 0; i < 5; x += widths[i++] + 1) rect(actions[i], x, 3, widths[i], 1);
+        rect(ui->force, columns - force - 1, 3, force, 1);
+        row_columns(ui, choices, choice_base, 4, columns - 18, widths);
+        for (i = 4, x = columns; i-- > 0;) {
+            x -= widths[i] + 1;
+            rect(choices[i], x, 5, widths[i], 1);
+        }
+        members_width = x - 2;
+    }
     xxwidgets_widget_set_visible(ui->details, ui->advanced_visible);
     /* Rows 0-5 hold the fields, buttons and the members heading; the rest is
      * members, metadata, optional details, progress, status, log and help. */
@@ -3246,7 +3602,7 @@ static void layout(ui_state *ui, int columns, int rows)
     }
     metadata_y = 6 + archive_height;
     progress_y = metadata_y + 1 + details_height + gap;
-    rect(ui->members_label, 1, 5, columns - 59, 1);
+    rect(ui->members_label, 1, 5, members_width, 1);
     rect(ui->members, 1, 6, columns - 2, archive_height);
     rect(ui->metadata, 1, metadata_y, columns - 2, 1);
     if (ui->advanced_visible) rect(ui->details, 1, metadata_y + 1, columns - 2, details_height);
@@ -3330,7 +3686,7 @@ static int queue_password_retrieval(ui_state *ui)
     path = widget_text(ui->archive_path);
     if (!path || !path[0]) {
         free(path);
-        show_status(ui, "Open an archive first.");
+        show_status(ui, XXTR("Open an archive first."));
         return 0;
     }
     free(path);
@@ -3361,7 +3717,7 @@ static void on_event(xxwidgets_app *app, const xxwidgets_event *event, void *use
         password_edited(ui);
     } else if (event->type == XXWIDGETS_EVENT_CHANGE && event->widget == ui->archive_path && ui->password) {
         char *path = widget_text(ui->archive_path);
-        if (!path || !password_archive_changed(ui, path)) show_status(ui, "Cannot reset the archive password.");
+        if (!path || !password_archive_changed(ui, path)) show_status(ui, XXTR("Cannot reset the archive password."));
         free(path);
     } else if (event->type == XXWIDGETS_EVENT_SHORTCUT && event->widget == ui->window) {
 #ifdef XFU_DESKTOP_SHELL
@@ -3379,7 +3735,7 @@ static void on_event(xxwidgets_app *app, const xxwidgets_event *event, void *use
         if (xxwidgets_combobox_get_current(ui->file_type, &value) == XXWIDGETS_OK && value.type == XX_VAR_TYPE_UINT32) {
             char *path = widget_text(ui->archive_path);
             if (!path) {
-                show_status(ui, "Cannot read the file path.");
+                show_status(ui, XXTR("Cannot read the file path."));
                 return;
             }
             free(ui->pending_type_path);
@@ -3402,7 +3758,7 @@ static void on_event(xxwidgets_app *app, const xxwidgets_event *event, void *use
                 }
             }
             ui->type_chosen = 1;
-            if (!clear_members(ui)) show_status(ui, "Cannot clear the previous archive listing.");
+            if (!clear_members(ui)) show_status(ui, XXTR("Cannot clear the previous archive listing."));
             ui->pending_extract_selected = 0;
             ui->pending_command = XFU_COMMAND_LIST;
         }
@@ -3516,25 +3872,25 @@ static int finish_password_retrieval(ui_state *ui, const ui_job *job)
         for (source = 0; source < ui->listed_count; ++source)
             if (ui->listed_entries[source].embedded_password) break;
     } else if (source >= ui->listed_count || !job->retrieve_member_name || strcmp(job->retrieve_member_name, ui->listed_entries[source].name)) {
-        show_status(ui, "Selected member changed; existing password input kept.");
+        show_status(ui, XXTR("Selected member changed; existing password input kept."));
         return 1;
     }
     if (source < ui->listed_count && !select_source_member(ui, source)) {
-        show_status(ui, "Cannot restore the selected member; existing password input kept.");
+        show_status(ui, XXTR("Cannot restore the selected member; existing password input kept."));
         return 2;
     }
     if (source >= ui->listed_count || !ui->listed_entries[source].embedded_password) {
-        show_status(ui, job->retrieve_member == SIZE_MAX ? "No embedded password is available; existing input kept."
-                                                         : "The selected member has no embedded password; existing input kept.");
+        show_status(ui, job->retrieve_member == SIZE_MAX ? XXTR("No embedded password is available; existing input kept.")
+                                                         : XXTR("The selected member has no embedded password; existing input kept."));
         return 1;
     }
     ui->password_manual = 0;
     if (!set_automatic_password(ui, ui->listed_entries[source].embedded_password)) {
         ui->password_manual = manual;
-        show_status(ui, "Cannot display the recovered password; existing input kept.");
+        show_status(ui, XXTR("Cannot display the recovered password; existing input kept."));
         return 2;
     }
-    show_status(ui, "Password retrieved; automatic member recovery restored.");
+    show_status(ui, XXTR("Password retrieved; automatic member recovery restored."));
     return 0;
 }
 
@@ -3552,7 +3908,7 @@ static void smoke_retrieval_finished(ui_state *ui, const ui_job *job, int result
         display = password_display(value ? value : "", &escaped);
         field = widget_text(ui->password);
         caption = widget_text(ui->password_label);
-        okay = okay && display && field && caption && !strcmp(display, field) && !strcmp(caption, escaped ? "Password (escaped):" : "Password:");
+        okay = okay && display && field && caption && !strcmp(display, field) && !strcmp(caption, escaped ? XXTR("Password (escaped):") : XXTR("Password:"));
         free_password(display);
         free_password(field);
         free(caption);
@@ -3759,6 +4115,21 @@ static int create_ui(ui_state *ui, const char *archive, const char *output)
         }
     }
     if (xxwidgets_app_create(&config, &ui->app) != XXWIDGETS_OK) return 0;
+    if (!open_translation(ui)) return 0;
+    load_fonts(ui);
+    if (ui->backend == XXWIDGETS_BACKEND_NATIVE) {
+        if (!apply_fonts(ui)) (void)xxwidgets_font_options_init(&ui->fonts);
+        if (desktop_shell(ui) && xxwidgets_settings_get_bool(ui->settings, UI_SETTING_KEEP_SIZE, 0)) {
+            /* The backend keeps the window inside the screen. */
+            char size[32];
+            int width, height;
+            if (setting_text(ui, UI_SETTING_WINDOW_SIZE, size, sizeof(size)) && sscanf(size, "%4d,%4d", &width, &height) == 2 && width >= SHELL_MIN_COLUMNS && width <= 1000 &&
+                height >= NATIVE_MIN_ROWS && height <= 500) {
+                bounds.width = width;
+                bounds.height = height;
+            }
+        }
+    }
     if (xxwidgets_widget_create(ui->app, NULL, XXWIDGETS_WINDOW, "XFileUnpacker", bounds, &ui->window) != XXWIDGETS_OK) return 0;
 #ifndef _WIN32
     /* The classic layout follows RESIZE, so the window may shrink to its
@@ -3773,71 +4144,71 @@ static int create_ui(ui_state *ui, const char *archive, const char *output)
         ui->field = create(ui, kind, text); \
         if (!ui->field) return 0;           \
     } while (0)
-    CONTROL(archive_label, XXWIDGETS_LABEL, "Archive:");
+    CONTROL(archive_label, XXWIDGETS_LABEL, XXTR("Archive:"));
     CONTROL(archive_path, XXWIDGETS_EDIT, archive);
-    CONTROL(archive_browse, XXWIDGETS_BUTTON, "Browse...");
+    CONTROL(archive_browse, XXWIDGETS_BUTTON, XXTR("Browse..."));
     /* Created in on-screen order, which is also the Tab order. */
-    CONTROL(output_label, XXWIDGETS_LABEL, "Output:");
+    CONTROL(output_label, XXWIDGETS_LABEL, XXTR("Output:"));
     CONTROL(output_dir, XXWIDGETS_EDIT, output);
-    CONTROL(type_label, XXWIDGETS_LABEL, "Unpack:");
-    CONTROL(file_type, XXWIDGETS_COMBOBOX, "Automatic");
-    CONTROL(password_label, XXWIDGETS_LABEL, "Password:");
+    CONTROL(type_label, XXWIDGETS_LABEL, XXTR("Unpack:"));
+    CONTROL(file_type, XXWIDGETS_COMBOBOX, XXTR("Automatic"));
+    CONTROL(password_label, XXWIDGETS_LABEL, XXTR("Password:"));
     CONTROL(password, XXWIDGETS_EDIT, "");
-    CONTROL(get_password, XXWIDGETS_BUTTON, "Get password");
-    CONTROL(open, XXWIDGETS_BUTTON, desktop_shell(ui) ? "Open" : "Open (l)");
-    CONTROL(extract, XXWIDGETS_BUTTON, desktop_shell(ui) ? "Extract" : "Extract (x)");
-    CONTROL(test, XXWIDGETS_BUTTON, desktop_shell(ui) ? "Test" : "Test (t)");
-    CONTROL(cancel, XXWIDGETS_BUTTON, "Cancel");
-    CONTROL(quit, XXWIDGETS_BUTTON, "Quit");
-    CONTROL(members_label, XXWIDGETS_LABEL, "Archive members");
-    CONTROL(formats_button, XXWIDGETS_BUTTON, "File types...");
-    CONTROL(about_button, XXWIDGETS_BUTTON, "About...");
-    CONTROL(options, XXWIDGETS_BUTTON, "Options...");
-    CONTROL(advanced, XXWIDGETS_CHECKBOX, "Advanced");
-    CONTROL(force, XXWIDGETS_CHECKBOX, "Force");
+    CONTROL(get_password, XXWIDGETS_BUTTON, XXTR("Get password"));
+    CONTROL(open, XXWIDGETS_BUTTON, desktop_shell(ui) ? XXTR("Open") : XXTR("Open (l)"));
+    CONTROL(extract, XXWIDGETS_BUTTON, desktop_shell(ui) ? XXTR("Extract") : XXTR("Extract (x)"));
+    CONTROL(test, XXWIDGETS_BUTTON, desktop_shell(ui) ? XXTR("Test") : XXTR("Test (t)"));
+    CONTROL(cancel, XXWIDGETS_BUTTON, XXTR("Cancel"));
+    CONTROL(quit, XXWIDGETS_BUTTON, XXTR("Quit"));
+    CONTROL(members_label, XXWIDGETS_LABEL, XXTR("Archive members"));
+    CONTROL(formats_button, XXWIDGETS_BUTTON, XXTR("File types..."));
+    CONTROL(about_button, XXWIDGETS_BUTTON, XXTR("About..."));
+    CONTROL(options, XXWIDGETS_BUTTON, XXTR("Options..."));
+    CONTROL(advanced, XXWIDGETS_CHECKBOX, XXTR("Advanced"));
+    CONTROL(force, XXWIDGETS_CHECKBOX, XXTR("Force"));
     CONTROL(members, ui->backend == XXWIDGETS_BACKEND_NATIVE ? XXWIDGETS_ARCHIVEBROWSER : XXWIDGETS_ARCHIVEVIEW, "");
-    CONTROL(metadata, XXWIDGETS_LABEL, "No member selected.");
+    CONTROL(metadata, XXWIDGETS_LABEL, XXTR("No member selected."));
     CONTROL(details, XXWIDGETS_LISTBOX, "");
     CONTROL(progress, XXWIDGETS_PROGRESS, "");
-    CONTROL(status, XXWIDGETS_LABEL, "Ready. Enter an archive path and select Open (l).");
-    CONTROL(log_label, XXWIDGETS_LABEL, "Operation log");
+    CONTROL(status, XXWIDGETS_LABEL, XXTR("Ready. Enter an archive path and select Open (l)."));
+    CONTROL(log_label, XXWIDGETS_LABEL, XXTR("Operation log"));
     CONTROL(log, XXWIDGETS_LISTBOX, "");
     /* Escape quits only the terminal edition; a desktop window closes normally. */
     CONTROL(help, XXWIDGETS_LABEL,
-            ui->backend == XXWIDGETS_BACKEND_NATIVE ? "Tab: next control | Enter: activate | Arrows: select"
-                                                    : "Tab: next control | Enter: activate | Arrows: select | Esc: quit");
+            ui->backend == XXWIDGETS_BACKEND_NATIVE ? XXTR("Tab: next control | Enter: activate | Arrows: select")
+                                                    : XXTR("Tab: next control | Enter: activate | Arrows: select | Esc: quit"));
     if (desktop_shell(ui)) {
-        CONTROL(copy_path, XXWIDGETS_BUTTON, "Copy path");
-        CONTROL(info, XXWIDGETS_BUTTON, "Info");
-        CONTROL(log_toggle, XXWIDGETS_BUTTON, "Log");
+        CONTROL(copy_path, XXWIDGETS_BUTTON, XXTR("Copy path"));
+        CONTROL(info, XXWIDGETS_BUTTON, XXTR("Info"));
+        CONTROL(log_toggle, XXWIDGETS_BUTTON, XXTR("Log"));
         {
             char *shown = display_text(archive);
             xxwidgets_archivebrowser_set_archive(ui->members, shown ? shown : "");
             free(shown);
         }
-        xxwidgets_widget_set_text(ui->status, "Open an archive or drop it here.");
+        xxwidgets_widget_set_text(ui->status, XXTR("Open an archive or drop it here."));
         xxwidgets_widget_set_text(ui->metadata, "");
 #ifdef __APPLE__
-        xxwidgets_widget_set_text(ui->type_label, "Open as:");
-        xxwidgets_widget_set_text(ui->advanced, "Show all details");
-        xxwidgets_widget_set_text(ui->force, "Keep damaged files");
-        xxwidgets_widget_set_text(ui->get_password, "Find password");
+        xxwidgets_widget_set_text(ui->type_label, XXTR("Open as:"));
+        xxwidgets_widget_set_text(ui->advanced, XXTR("Show all details"));
+        xxwidgets_widget_set_text(ui->force, XXTR("Keep damaged files"));
+        xxwidgets_widget_set_text(ui->get_password, XXTR("Find password"));
 #endif
         {
             /* Help on hover; a system without it only loses the help. */
             const struct {
                 xxwidgets_widget *widget;
                 const char *text;
-            } tips[] = {{ui->open, "Choose an archive to open"},
-                        {ui->extract, "Extract everything in this archive"},
-                        {ui->test, "Check that every file can be read, without extracting"},
-                        {ui->copy_path, "Copy the path of the selected file inside the archive"},
-                        {ui->info, "Show what is known about the selected file or the archive"},
-                        {ui->file_type, "How to read this file. Automatic suits most archives."},
-                        {ui->advanced, "Show every property stored for each file"},
-                        {ui->force, "When a file is damaged, save the part that can be read"},
-                        {ui->password, "Needed only for encrypted archives"},
-                        {ui->get_password, "Look for a password stored in the archive itself"}};
+            } tips[] = {{ui->open, XXTR("Choose an archive to open")},
+                        {ui->extract, XXTR("Extract everything in this archive")},
+                        {ui->test, XXTR("Check that every file can be read, without extracting")},
+                        {ui->copy_path, XXTR("Copy the path of the selected file inside the archive")},
+                        {ui->info, XXTR("Show what is known about the selected file or the archive")},
+                        {ui->file_type, XXTR("How to read this file. Automatic suits most archives.")},
+                        {ui->advanced, XXTR("Show every property stored for each file")},
+                        {ui->force, XXTR("When a file is damaged, save the part that can be read")},
+                        {ui->password, XXTR("Needed only for encrypted archives")},
+                        {ui->get_password, XXTR("Look for a password stored in the archive itself")}};
             size_t i;
             for (i = 0; i < sizeof(tips) / sizeof(tips[0]); ++i) (void)xxwidgets_widget_set_tooltip(tips[i].widget, tips[i].text);
         }
@@ -3856,26 +4227,7 @@ static int create_ui(ui_state *ui, const char *archive, const char *output)
     layout(ui, bounds.width, bounds.height);
     ui->window_columns = bounds.width;
     ui->window_rows = bounds.height;
-#ifdef _WIN32
-    if (ui->backend == XXWIDGETS_BACKEND_NATIVE) {
-        RECT client;
-        if (GetClientRect((HWND)xxwidgets_widget_native_handle(ui->window), &client)) {
-            ui->cell_width = (client.right - client.left) / bounds.width;
-            ui->cell_height = (client.bottom - client.top) / bounds.height;
-        }
-    }
-#elif defined(__APPLE__)
-    if (ui->backend == XXWIDGETS_BACKEND_NATIVE) {
-        /* The size of a cell, from the window it was asked for in cells. */
-        xxwidgets_rect cells;
-        int width, height;
-        if (xxwidgets_widget_get_rect(ui->window, &cells) == XXWIDGETS_OK && xxwidgets_window_get_client_size(ui->window, &width, &height) == XXWIDGETS_OK &&
-            cells.width > 0 && cells.height > 0) {
-            ui->cell_width = (double)width / cells.width;
-            ui->cell_height = (double)height / cells.height;
-        }
-    }
-#endif
+    measure_cells(ui);
     ui->layout_ready = 1;
 #ifdef XFU_DESKTOP_SHELL
     if (desktop_shell(ui)) {
@@ -3883,17 +4235,16 @@ static int create_ui(ui_state *ui, const char *archive, const char *output)
             {ui->open, XFU_SHELL_OPEN}, {ui->extract, XFU_SHELL_EXTRACT}, {ui->test, XFU_SHELL_TEST}, {ui->copy_path, XFU_SHELL_COPY}, {ui->info, XFU_SHELL_INFO}};
         if (!xfu_native_shell_attach(ui->window, buttons, sizeof(buttons) / sizeof(buttons[0]), native_action, ui, &ui->shell)) return 0;
 #ifdef __APPLE__
-        if (xxwidgets_recent_files_create(0, &ui->recent) != XXWIDGETS_OK) return 0;
         if (!ui->smoke) {
             char path[PATH_MAX];
             if (xxwidgets_recent_files_default_path("XFileUnpacker", path, sizeof(path)) == XXWIDGETS_OK) ui->recent_path = copy_text(path);
-            if (ui->recent_path) (void)xxwidgets_recent_files_load(ui->recent, ui->recent_path);
         }
-        xfu_native_shell_set_recent(ui->shell, ui->recent);
+        if (!open_recent(ui)) return 0;
 #endif
         resize_native(ui);
     }
 #endif
+    apply_window_options(ui);
     set_busy(ui, 0);
     if (!ui->smoke) xxwidgets_widget_focus(desktop_shell(ui) ? ui->members : ui->archive_path);
     return 1;
@@ -3935,6 +4286,7 @@ static const char ui_usage[] =
     "Automatic values allow per-member recovery; explicit input overrides it.\n"
     "Password (escaped) displays controls/byte escapes while keeping the original credential.\n"
     "Opens existing archives only; create archives with: xfu a <archive> <file>...\n"
+    "--translation <file.po>: interface language from a catalog (also XFU_TRANSLATION).\n"
     "--help: show help. --smoke-test: hidden widget/backend lifecycle check.\n"
     "Tab navigates controls; Enter activates buttons; arrows select members.\n"
     "Cancel requests a safe stop, including while decoding a member.";
@@ -4893,6 +5245,10 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
             !strcmp(argv[i], "--smoke-password-embedded") || !strcmp(argv[i], "--smoke-password-manual") || !strcmp(argv[i], "--smoke-password-retrieve") ||
             !strncmp(argv[i], "--smoke-progress-", 17) || !strncmp(argv[i], "--smoke-gui=", 12))
             ui.smoke = 1;
+    if (!xxwidgets_tr_arguments(&argc, argv, &ui.translation)) {
+        if (!ui.smoke) report(backend, "--translation requires a catalog file.", 1);
+        return 2;
+    }
     for (i = 1; i < argc; ++i) {
         const char *argument = argv[i];
         if (!end_options && !strcmp(argument, "--help")) {
@@ -5048,7 +5404,13 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
      * decoded rather than being dropped unless the user unticks it. */
     ui.force_enabled = xxwidgets_settings_get_bool(ui.settings, UI_SETTING_FORCE, 1);
     if (!create_ui(&ui, archive, output)) {
-        if (!ui.smoke) report(backend, "Cannot open the interface. Run the terminal edition in an interactive terminal.", 1);
+        if (ui.translation_failed) {
+            char message[128];
+            if (ui.translation_line) snprintf(message, sizeof(message), "Cannot read the translation catalog: line %zu is damaged.", ui.translation_line);
+            else snprintf(message, sizeof(message), "Cannot read the translation catalog.");
+            if (ui.smoke) fprintf(stderr, "%s\n", message);
+            else report(backend, message, 1);
+        } else if (!ui.smoke) report(backend, "Cannot open the interface. Run the terminal edition in an interactive terminal.", 1);
         ui.exit_code = 2;
         goto cleanup;
     }
@@ -5071,14 +5433,15 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
         ui.startup_handle_pending = 1;
     }
     if (password) ui.password_manual = 1;
-    if (settings_load_status != XXFC_OK) show_status(&ui, "Cannot load application settings. Using defaults.");
+    if (ui.translation_missing) show_status(&ui, "Cannot load the chosen language. Using English.");
+    if (settings_load_status != XXFC_OK) show_status(&ui, XXTR("Cannot load application settings. Using defaults."));
 #ifdef _WIN32
     if (more_count) {
         int opened = 0, limit = more_count < (int)(sizeof(more_archives) / sizeof(more_archives[0])) ? more_count : (int)(sizeof(more_archives) / sizeof(more_archives[0]));
         for (i = 0; i < limit; ++i) opened += open_in_new_window(more_archives[i]);
         if (opened != more_count) {
-            char message[96];
-            snprintf(message, sizeof(message), "Opened %d of %d further files in new windows.", opened, more_count);
+            char message[256];
+            snprintf(message, sizeof(message), XXTRF("Opened %d of %d further files in new windows."), opened, more_count);
             show_status(&ui, message);
         }
     }
@@ -5132,7 +5495,7 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
         if (desktop_shell(&ui) && ui.context_pending) {
             ui.context_pending = 0;
             if (!ui.closing && !xfu_native_shell_archive_menu(ui.shell, ui.members, ui.context_x, ui.context_y, ui.busy))
-                show_status(&ui, "Cannot show the archive context menu.");
+                show_status(&ui, XXTR("Cannot show the archive context menu."));
         }
         if (desktop_shell(&ui) && ui.pending_action) run_native_action(&ui);
 #endif
@@ -5215,8 +5578,16 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
         }
         if (ui.about_requested) {
             ui.about_requested = 0;
-            if (xxwidgets_about_dialog_show(ui.about, ui.window) != XXWIDGETS_OK) show_status(&ui, "Cannot show the About dialog.");
+            if (xxwidgets_about_dialog_show(ui.about, ui.window) != XXWIDGETS_OK) show_status(&ui, XXTR("Cannot show the About dialog."));
             else if (!ui.smoke) xxwidgets_widget_focus(ui.about_button);
+        }
+    }
+    if (!ui.smoke && desktop_shell(&ui) && xxwidgets_settings_get_bool(ui.settings, UI_SETTING_KEEP_SIZE, 0)) {
+        xxwidgets_rect size;
+        char text[32];
+        if (xxwidgets_widget_get_rect(ui.window, &size) == XXWIDGETS_OK && size.width >= SHELL_MIN_COLUMNS && size.height >= NATIVE_MIN_ROWS) {
+            snprintf(text, sizeof(text), "%d,%d", size.width, size.height);
+            (void)save_setting_text(&ui, UI_SETTING_WINDOW_SIZE, text);
         }
     }
 cleanup:
@@ -5249,6 +5620,7 @@ cleanup:
 #endif
     if (ui.app) {
         xxwidgets_app_quit(ui.app, ui.exit_code);
+        xxwidgets_tr_bind(NULL);
         if (xxwidgets_app_destroy(ui.app) != XXWIDGETS_OK) ui.exit_code = 2;
     }
     if (ui.about && xxwidgets_about_dialog_destroy(ui.about) != XXWIDGETS_OK) ui.exit_code = 2;

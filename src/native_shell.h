@@ -54,6 +54,8 @@ void xfu_native_shell_set_archive_enabled(xfu_native_shell *shell, int enabled);
 int xfu_native_shell_archive_menu(xfu_native_shell *shell, xxwidgets_widget *browser, int x, int y, int busy);
 void xfu_native_shell_destroy(xfu_native_shell *shell);
 /* Resizable, scrollable read-only record information with selectable text. */
+/* Keeps the window above those of other programs. */
+void xfu_native_shell_set_on_top(xxwidgets_widget *window, int on_top);
 void xfu_native_shell_information(xxwidgets_widget *window, const char *text);
 
 #ifdef __APPLE__
@@ -83,6 +85,11 @@ size_t xfu_native_shell_archive_menu_items(const xfu_native_shell *shell, xxwidg
 /* Smoke tests: the state of a menu bar item (-1 missing, 0 disabled, 1
  * enabled), choosing it when asked; and a key press sent to the window. */
 int xfu_native_shell_smoke_menu(xfu_native_shell *shell, int action, int choose);
+int xfu_native_shell_smoke_on_top(xxwidgets_widget *window);
+int xfu_native_shell_smoke_has_menu(xfu_native_shell *shell, const char *title);
+/* By how many points the caption of a control is too long for it. */
+int xfu_native_shell_smoke_cut(xxwidgets_widget *widget);
+int xfu_native_shell_smoke_heading(xxwidgets_widget *members, int column, const char *title);
 int xfu_native_shell_smoke_checked(xfu_native_shell *shell, int action);
 int xfu_native_shell_smoke_hint(const xfu_native_shell *shell);
 void xfu_native_shell_smoke_key(xfu_native_shell *shell, const char *key, int command, int shift);

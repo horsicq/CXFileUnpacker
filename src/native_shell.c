@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "native_shell.h"
+#include <xxwidgets/xxwidgets_tr.h>
 
 static void information_layout(HWND dialog)
 {
@@ -23,7 +24,10 @@ static INT_PTR CALLBACK information_proc(HWND dialog, UINT message, WPARAM wp, L
         HWND edit, button;
         HFONT font = (HFONT)GetStockObject(DEFAULT_GUI_FONT);
         RECT owner, bounds;
-        SetWindowTextW(dialog, L"XFileUnpacker - Information");
+        {
+            wchar_t title[256];
+            if (MultiByteToWideChar(CP_UTF8, 0, XXTR("XFileUnpacker - Information"), -1, title, 256) > 0) SetWindowTextW(dialog, title);
+        }
         SendMessageW(dialog, WM_SETICON, ICON_BIG, SendMessageW(GetParent(dialog), WM_GETICON, ICON_BIG, 0));
         SendMessageW(dialog, WM_SETICON, ICON_SMALL, SendMessageW(GetParent(dialog), WM_GETICON, ICON_SMALL, 0));
         edit = CreateWindowExW(WS_EX_CLIENTEDGE, L"EDIT", (const wchar_t *)lp,
@@ -55,6 +59,11 @@ static INT_PTR CALLBACK information_proc(HWND dialog, UINT message, WPARAM wp, L
         return TRUE;
     }
     return FALSE;
+}
+
+void xfu_native_shell_set_on_top(xxwidgets_widget *window, int on_top)
+{
+    SetWindowPos((HWND)xxwidgets_widget_native_handle(window), on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
 }
 
 void xfu_native_shell_information(xxwidgets_widget *window, const char *text)
@@ -241,14 +250,27 @@ static LRESULT CALLBACK shell_proc(HWND window, UINT message, WPARAM wp, LPARAM 
     return DefSubclassProc(window, message, wp, lp);
 }
 
-static void menu_item(HMENU menu, xfu_shell_action action, const wchar_t *label)
+/* A menu label: the English one, with its mnemonic, unless text has a translation. */
+static const wchar_t *menu_label(const wchar_t *english, const char *text, wchar_t *wide, int capacity)
 {
-    AppendMenuW(menu, MF_STRING, SHELL_MENU_BASE + (UINT_PTR)action, label);
+    const char *translated = XXTR(text);
+    if (!strcmp(translated, text) || MultiByteToWideChar(CP_UTF8, 0, translated, -1, wide, capacity) <= 0) return english;
+    return wide;
 }
-
-static void archive_menu_item(HMENU menu, xfu_shell_action action, const wchar_t *label, int enabled)
+static void menu_item(HMENU menu, xfu_shell_action action, const wchar_t *label, const char *text)
 {
-    AppendMenuW(menu, MF_STRING | (enabled ? MF_ENABLED : MF_GRAYED), SHELL_MENU_BASE + (UINT_PTR)action, label);
+    wchar_t wide[256];
+    AppendMenuW(menu, MF_STRING, SHELL_MENU_BASE + (UINT_PTR)action, menu_label(label, text, wide, 256));
+}
+static void submenu(HMENU menu, HMENU child, const wchar_t *label, const char *text)
+{
+    wchar_t wide[256];
+    AppendMenuW(menu, MF_POPUP, (UINT_PTR)child, menu_label(label, text, wide, 256));
+}
+static void archive_menu_item(HMENU menu, xfu_shell_action action, const wchar_t *label, const char *text, int enabled)
+{
+    wchar_t wide[256];
+    AppendMenuW(menu, MF_STRING | (enabled ? MF_ENABLED : MF_GRAYED), SHELL_MENU_BASE + (UINT_PTR)action, menu_label(label, text, wide, 256));
 }
 
 int xfu_native_shell_archive_menu(xfu_native_shell *shell, xxwidgets_widget *browser, int x, int y, int busy)
@@ -274,26 +296,26 @@ int xfu_native_shell_archive_menu(xfu_native_shell *shell, xxwidgets_widget *bro
     menu = CreatePopupMenu();
     if (!menu) return 0;
     if (selected && entry.is_directory) {
-        archive_menu_item(menu, XFU_SHELL_ENTER_FOLDER, L"&Open folder", !busy);
+        archive_menu_item(menu, XFU_SHELL_ENTER_FOLDER, L"&Open folder", XXTR_NOOP("Open folder"), !busy);
         default_action = XFU_SHELL_ENTER_FOLDER;
     } else if (selected) {
-        archive_menu_item(menu, XFU_SHELL_INFO, L"&Information", 1);
+        archive_menu_item(menu, XFU_SHELL_INFO, L"&Information", XXTR_NOOP("Information"), 1);
         default_action = XFU_SHELL_INFO;
     } else {
-        archive_menu_item(menu, XFU_SHELL_OPEN, L"&Open archive...", !busy);
+        archive_menu_item(menu, XFU_SHELL_OPEN, L"&Open archive...", XXTR_NOOP("Open archive..."), !busy);
         default_action = XFU_SHELL_OPEN;
     }
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    archive_menu_item(menu, XFU_SHELL_EXTRACT, L"&Extract entire archive...", have_archive && !busy);
-    archive_menu_item(menu, XFU_SHELL_EXTRACT_SELECTED, L"Extract only &selected...", have_archive && !busy && xxwidgets_archivebrowser_selection_count(browser) > 0);
-    archive_menu_item(menu, XFU_SHELL_TEST, L"&Test archive", have_archive && !busy);
+    archive_menu_item(menu, XFU_SHELL_EXTRACT, L"&Extract entire archive...", XXTR_NOOP("Extract entire archive..."), have_archive && !busy);
+    archive_menu_item(menu, XFU_SHELL_EXTRACT_SELECTED, L"Extract only &selected...", XXTR_NOOP("Extract only selected..."), have_archive && !busy && xxwidgets_archivebrowser_selection_count(browser) > 0);
+    archive_menu_item(menu, XFU_SHELL_TEST, L"&Test archive", XXTR_NOOP("Test archive"), have_archive && !busy);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    if (selected) archive_menu_item(menu, XFU_SHELL_COPY, L"&Copy member path", 1);
-    if (!selected || entry.is_directory) archive_menu_item(menu, XFU_SHELL_INFO, selected ? L"&Information" : L"Archive &information", have_archive);
+    if (selected) archive_menu_item(menu, XFU_SHELL_COPY, L"&Copy member path", XXTR_NOOP("Copy member path"), 1);
+    if (!selected || entry.is_directory) archive_menu_item(menu, XFU_SHELL_INFO, selected ? L"&Information" : L"Archive &information", selected ? XXTR_NOOP("Information") : XXTR_NOOP("Archive information"), have_archive);
     AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-    archive_menu_item(menu, XFU_SHELL_UP, L"&Up", inside_folder && !busy);
-    archive_menu_item(menu, XFU_SHELL_ROOT, L"Archive &root", inside_folder && !busy);
-    archive_menu_item(menu, XFU_SHELL_REFRESH, L"&Refresh", have_archive && !busy);
+    archive_menu_item(menu, XFU_SHELL_UP, L"&Up", XXTR_NOOP("Up"), inside_folder && !busy);
+    archive_menu_item(menu, XFU_SHELL_ROOT, L"Archive &root", XXTR_NOOP("Archive root"), inside_folder && !busy);
+    archive_menu_item(menu, XFU_SHELL_REFRESH, L"&Refresh", XXTR_NOOP("Refresh"), have_archive && !busy);
     SetMenuDefaultItem(menu, SHELL_MENU_BASE + (UINT)default_action, FALSE);
     position.x = x;
     position.y = y;
@@ -342,27 +364,27 @@ int xfu_native_shell_attach(xxwidgets_widget *window, const xfu_shell_button *bu
         xfu_native_shell_destroy(shell);
         return 0;
     }
-    menu_item(file, XFU_SHELL_OPEN, L"&Open archive...");
-    menu_item(file, XFU_SHELL_EXTRACT, L"&Extract archive...");
-    menu_item(file, XFU_SHELL_TEST, L"&Test archive");
+    menu_item(file, XFU_SHELL_OPEN, L"&Open archive...", XXTR_NOOP("Open archive..."));
+    menu_item(file, XFU_SHELL_EXTRACT, L"&Extract archive...", XXTR_NOOP("Extract archive..."));
+    menu_item(file, XFU_SHELL_TEST, L"&Test archive", XXTR_NOOP("Test archive"));
     AppendMenuW(file, MF_SEPARATOR, 0, NULL);
-    menu_item(file, XFU_SHELL_QUIT, L"E&xit");
-    menu_item(view, XFU_SHELL_ROOT, L"Archive &root");
-    menu_item(view, XFU_SHELL_REFRESH, L"&Refresh");
-    menu_item(view, XFU_SHELL_LOG, L"Operation &log");
-    menu_item(tools, XFU_SHELL_COPY, L"&Copy member path");
-    menu_item(tools, XFU_SHELL_INFO, L"Archive &information");
-    menu_item(tools, XFU_SHELL_CANCEL, L"&Cancel operation");
+    menu_item(file, XFU_SHELL_QUIT, L"E&xit", XXTR_NOOP("Exit"));
+    menu_item(view, XFU_SHELL_ROOT, L"Archive &root", XXTR_NOOP("Archive root"));
+    menu_item(view, XFU_SHELL_REFRESH, L"&Refresh", XXTR_NOOP("Refresh"));
+    menu_item(view, XFU_SHELL_LOG, L"Operation &log", XXTR_NOOP("Operation log"));
+    menu_item(tools, XFU_SHELL_COPY, L"&Copy member path", XXTR_NOOP("Copy member path"));
+    menu_item(tools, XFU_SHELL_INFO, L"Archive &information", XXTR_NOOP("Archive information"));
+    menu_item(tools, XFU_SHELL_CANCEL, L"&Cancel operation", XXTR_NOOP("Cancel operation"));
     AppendMenuW(tools, MF_SEPARATOR, 0, NULL);
-    menu_item(tools, XFU_SHELL_OPTIONS, L"&Options...");
+    menu_item(tools, XFU_SHELL_OPTIONS, L"&Options...", XXTR_NOOP("Options..."));
     EnableMenuItem(tools, SHELL_MENU_BASE + (UINT)XFU_SHELL_CANCEL, MF_BYCOMMAND | MF_GRAYED);
-    menu_item(help, XFU_SHELL_FORMATS, L"&Supported file types...");
+    menu_item(help, XFU_SHELL_FORMATS, L"&Supported file types...", XXTR_NOOP("Supported file types..."));
     AppendMenuW(help, MF_SEPARATOR, 0, NULL);
-    menu_item(help, XFU_SHELL_ABOUT, L"&About XFileUnpacker...");
-    AppendMenuW(shell->menu, MF_POPUP, (UINT_PTR)file, L"&File");
-    AppendMenuW(shell->menu, MF_POPUP, (UINT_PTR)view, L"&View");
-    AppendMenuW(shell->menu, MF_POPUP, (UINT_PTR)tools, L"&Tools");
-    AppendMenuW(shell->menu, MF_POPUP, (UINT_PTR)help, L"&Help");
+    menu_item(help, XFU_SHELL_ABOUT, L"&About XFileUnpacker...", XXTR_NOOP("About XFileUnpacker..."));
+    submenu(shell->menu, file, L"&File", XXTR_NOOP("File"));
+    submenu(shell->menu, view, L"&View", XXTR_NOOP("View"));
+    submenu(shell->menu, tools, L"&Tools", XXTR_NOOP("Tools"));
+    submenu(shell->menu, help, L"&Help", XXTR_NOOP("Help"));
     if (!SetWindowSubclass(shell->window, shell_proc, 1, (DWORD_PTR)shell) || !SetMenu(shell->window, shell->menu)) {
         xfu_native_shell_destroy(shell);
         return 0;
