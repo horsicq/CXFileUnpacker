@@ -8,6 +8,8 @@
  * Not covered: the system's file and folder panels (replaced by
  * ui->smoke_choice) and the pop-up tracking loop of the context menu. */
 
+#include <sys/stat.h>
+
 #define GUI_CHECK(condition)                                                                 \
     do {                                                                                     \
         if (!(condition)) {                                                                  \
@@ -561,15 +563,19 @@ static int gui_dialogs(ui_state *ui, const char *archive)
                             {"Options", "OK", UI_PAGE_FORMS, 0, 0, 0}};
     static const int actions[] = {XFU_SHELL_ABOUT, XFU_SHELL_SHORTCUTS, XFU_SHELL_FORMATS, XFU_SHELL_INFO, XFU_SHELL_OPTIONS, XFU_SHELL_OPTIONS};
     size_t i, option;
-    GUI_CHECK(gui_open(ui, archive));
+    char *program = xxwidgets_context_program(), caption[128];
+    xxwidgets_context_config entry = context_entry(program, caption, sizeof(caption));
+    int registered = -1;
+    GUI_CHECK(program && gui_open(ui, archive));
     for (i = 0; i < sizeof(actions) / sizeof(actions[0]); ++i) {
         GUI_CHECK(xxwidgets_app_set_modal_poll(ui->app, gui_drive_dialog, &dialogs[i]) == XXWIDGETS_OK);
         /* Until Options is accepted, every option has its default. */
         for (option = 0; option < UI_OPTION_COUNT; ++option)
             GUI_CHECK(xxwidgets_settings_get_bool(ui->settings, ui_options[option].key, ui_options[option].fallback) == ui_options[option].fallback);
         GUI_CHECK(!ui->advanced_visible);
+        GUI_CHECK(xxwidgets_context_is_registered(&entry, &registered) == XXWIDGETS_OK && !registered);
         GUI_CHECK(gui_menu(ui, actions[i]));
-        if (actions[i] == XFU_SHELL_OPTIONS) GUI_CHECK(dialogs[i].clicked == (int)UI_OPTION_COUNT);
+        if (actions[i] == XFU_SHELL_OPTIONS) GUI_CHECK(dialogs[i].clicked == (int)UI_OPTION_COUNT + 1); /* And the context menu. */
         if (!dialogs[i].seen || !dialogs[i].valid) fprintf(stderr, "dialog \"%s\": seen %d\n", dialogs[i].title, dialogs[i].seen);
         GUI_CHECK(dialogs[i].seen && dialogs[i].valid);
         GUI_CHECK(xxwidgets_widget_is_enabled(ui->window) && xfu_native_shell_smoke_menu(ui->shell, XFU_SHELL_OPEN, 0) == 1);
@@ -578,6 +584,16 @@ static int gui_dialogs(ui_state *ui, const char *archive)
     for (option = 0; option < UI_OPTION_COUNT; ++option)
         GUI_CHECK(xxwidgets_settings_get_bool(ui->settings, ui_options[option].key, ui_options[option].fallback) == !ui_options[option].fallback);
     GUI_CHECK(ui->advanced_visible && ui->log_visible && !ui->force_enabled);
+    /* The entry in the context menu of files: added, and removed by a second change. */
+    GUI_CHECK(xxwidgets_context_is_registered(&entry, &registered) == XXWIDGETS_OK && registered);
+    for (option = 0; option < 2; ++option) {
+        dialogs[i - 1].seen = dialogs[i - 1].clicked = 0;
+        dialogs[i - 1].toggle = UI_PAGE_FORMS;
+        GUI_CHECK(gui_menu(ui, XFU_SHELL_OPTIONS) && dialogs[i - 1].valid);
+        GUI_CHECK(xxwidgets_context_is_registered(&entry, &registered) == XXWIDGETS_OK && registered == (int)option);
+    }
+    GUI_CHECK(xxwidgets_context_set_enabled(&entry, 0) == XXWIDGETS_OK);
+    free(program);
     /* The changed options do what they say. Not remembered: */
     GUI_CHECK(xxwidgets_recent_files_count(ui->recent) == 1);
     xxwidgets_recent_files_clear(ui->recent);
@@ -678,6 +694,10 @@ static int smoke_gui(ui_state *ui, const char *archive)
                   {"context", gui_context}, {"drop", gui_drop},         {"errors", gui_errors}, {"password", gui_password},
                   {"archive", gui_archive}};
     size_t i;
+    char home[PATH_MAX];
+    /* What the checks add to the system's menus stays beside the test files. */
+    snprintf(home, sizeof(home), "%s.home", archive);
+    GUI_CHECK((mkdir(home, 0755) == 0 || errno == EEXIST) && setenv("HOME", home, 1) == 0);
     for (i = 0; i < sizeof(checks) / sizeof(checks[0]); ++i)
         if (!strcmp(ui->gui_smoke, checks[i].name)) {
             GUI_CHECK(xxwidgets_widget_set_text(ui->archive_path, "") == XXWIDGETS_OK && xxwidgets_widget_set_visible(ui->window, 1) == XXWIDGETS_OK);

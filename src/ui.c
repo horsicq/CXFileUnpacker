@@ -10,6 +10,7 @@
 #include "../assets/icons/xfileunpacker_rgba.h"
 #include "metadata.h"
 #include "information.h"
+#include <xxwidgets/xxwidgets_context_options.h>
 #include <xxwidgets/xxwidgets_tr.h>
 #include "supported_types.h"
 #include "xxfclib/formats/xx_format.h"
@@ -1560,6 +1561,14 @@ static xxwidgets_options_form_field *add_choice(xxwidgets_form_page_values *page
     return field;
 }
 
+/* The entry in the context menu of files. The system keeps it: there is no
+ * setting. */
+static xxwidgets_context_config context_entry(const char *program, char *caption, size_t size)
+{
+    snprintf(caption, size, XXTR("Open with %s"), "XFileUnpacker");
+    return (xxwidgets_context_config){"XFileUnpacker", caption, "*", program, XXWIDGETS_CONTEXT_CURRENT_USER};
+}
+
 /* A list of pages. The terminal edition has no fonts of its own, and shows
  * only the options it follows. */
 static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
@@ -1571,7 +1580,7 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
     static const char *const limits[] = {"10", "5", "20"};
     xxwidgets_options_form_field *limit = NULL;
 #endif
-    xxwidgets_options_form_field fields[UI_PAGE_FORMS][UI_OPTION_COUNT + 4], *boxes[UI_OPTION_COUNT] = {0}, *size_units, *language, *style = NULL;
+    xxwidgets_options_form_field fields[UI_PAGE_FORMS][UI_OPTION_COUNT + 6], *in_menu = NULL, *boxes[UI_OPTION_COUNT] = {0}, *size_units, *language, *style = NULL;
 #ifdef XFU_DESKTOP_SHELL
     xxwidgets_shortcut_edit keys[UI_SHORTCUT_COUNT];
     xxwidgets_shortcuts_page_values shortcuts = {keys, UI_SHORTCUT_COUNT};
@@ -1581,7 +1590,9 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
     xxwidgets_font_options fonts = ui->fonts;
     char current[32];
     size_t i, page, count = UI_PAGE_FORMS;
-    int selected = 0, desktop = desktop_shell(ui), okay = 1;
+    int selected = 0, desktop = desktop_shell(ui), okay = 1, registered = 0;
+    char *program = NULL, menu_caption[128];
+    xxwidgets_context_config entry;
     xxwidgets_status status;
     memset(fields, 0, sizeof(fields));
     for (page = 0; page < UI_PAGE_FORMS; ++page) {
@@ -1607,30 +1618,48 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
         styles[2] = XXTR("Dark");
         style = add_choice(&values[UI_PAGE_WINDOW], XXTR("Colors:"), styles, 3, setting_choice(ui, UI_SETTING_STYLE, 3));
     }
+    /* Only where the system has such a menu. The macOS smoke test has a home
+     * folder of its own; the others leave the user's menus alone. */
+#ifdef __APPLE__
+    if (ui->backend == XXWIDGETS_BACKEND_NATIVE && xxwidgets_context_available()) program = xxwidgets_context_program();
+#else
+    if (ui->backend == XXWIDGETS_BACKEND_NATIVE && !ui->smoke && xxwidgets_context_available()) program = xxwidgets_context_program();
+#endif
+    if (program) {
+        entry = context_entry(program, menu_caption, sizeof(menu_caption));
+        if (xxwidgets_context_is_registered(&entry, &registered) == XXWIDGETS_OK) {
+            in_menu = add_field(&values[UI_PAGE_WINDOW], XXWIDGETS_FORM_CHECKBOX, XXTR("Add to context menu"));
+            in_menu->value = registered;
+            add_field(&values[UI_PAGE_WINDOW], XXWIDGETS_FORM_LABEL, xxwidgets_context_hint(ui->app));
+        }
+    }
     setting_text(ui, UI_SETTING_LANGUAGE, current, sizeof(current));
     i = language_choices(current, languages, codes, &selected);
     language = add_choice(&values[UI_PAGE_LANGUAGE], XXTR("Interface language:"), languages, i, selected);
     add_field(&values[UI_PAGE_LANGUAGE], XXWIDGETS_FORM_LABEL, XXTR("Another language is used the next time the program starts."));
     for (page = 0; page < UI_PAGE_FORMS; ++page) {
         status = xxwidgets_options_page_form(&pages[page], XXTR(titles[page]), &values[page]);
-        if (status != XXWIDGETS_OK) return status;
+        if (status != XXWIDGETS_OK) goto done;
     }
     if (ui->backend == XXWIDGETS_BACKEND_NATIVE) {
         status = xxwidgets_options_page_fonts(&pages[UI_PAGE_FONTS], XXTR("Fonts"), &fonts);
-        if (status != XXWIDGETS_OK) return status;
+        if (status != XXWIDGETS_OK) goto done;
         pages[UI_PAGE_FONTS].height = 23;
         count = UI_PAGE_FONTS + 1;
 #ifdef XFU_DESKTOP_SHELL
         if (desktop) {
             xxwidgets_shortcut_set_get_edits(&ui->shortcuts, keys);
             status = xxwidgets_options_page_shortcuts(&pages[UI_PAGE_SHORTCUTS], XXTR("Shortcuts"), &shortcuts);
-            if (status != XXWIDGETS_OK) return status;
+            if (status != XXWIDGETS_OK) goto done;
             count = UI_PAGE_COUNT;
         }
 #endif
     }
     if (ui->options_page >= count) ui->options_page = 0;
     status = xxwidgets_options_pages_dialog(ui->window, XXTR("XFileUnpacker - Options"), pages, count, &ui->options_page, accepted);
+    if (status == XXWIDGETS_OK && *accepted && in_menu && in_menu->value != registered && xxwidgets_context_set_enabled(&entry, in_menu->value) != XXWIDGETS_OK) okay = 0;
+done:
+    free(program);
     if (status != XXWIDGETS_OK || !*accepted) return status;
     for (i = 0; i < UI_OPTION_COUNT; ++i)
         if (boxes[i] && xxwidgets_settings_set_bool(ui->settings, ui_options[i].key, boxes[i]->value != 0) != XXWIDGETS_OK) okay = 0;
