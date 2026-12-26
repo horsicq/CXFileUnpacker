@@ -363,6 +363,19 @@ static int gui_shortcuts(ui_state *ui, const char *archive)
         for (i = 0; i < sizeof(written) / sizeof(written[0]); ++i) GUI_CHECK(command_sequence(written[i][0], text, sizeof(text)) && !strcmp(text, written[i][1]));
         GUI_CHECK(!command_sequence("Ctrl+O", text, 6));
     }
+    {
+        /* A key the user chose replaces the standard one, in the menu too;
+         * without one the command has none; and the standard keys return. */
+        GUI_CHECK(xxwidgets_window_shortcut_count(ui->window) == UI_SHORTCUT_COUNT);
+        GUI_CHECK(save_setting_text(ui, UI_SETTING_SHORTCUTS "log", "Cmd+K") && save_setting_text(ui, UI_SETTING_SHORTCUTS "refresh", "None"));
+        GUI_CHECK(load_shortcuts(ui) && install_native_shortcuts(ui) && gui_settle(ui));
+        GUI_CHECK(!strcmp(xxwidgets_shortcut_set_key(&ui->shortcuts, XFU_SHELL_LOG), "Cmd+K") && xxwidgets_window_shortcut_count(ui->window) == UI_SHORTCUT_COUNT - 1);
+        GUI_CHECK(gui_key(ui, "k", 1, 0) && ui->log_visible && gui_key(ui, "k", 1, 0) && !ui->log_visible);
+        GUI_CHECK(gui_key(ui, "l", 1, 0) && !ui->log_visible);
+        GUI_CHECK(save_setting_text(ui, UI_SETTING_SHORTCUTS "log", "") && save_setting_text(ui, UI_SETTING_SHORTCUTS "refresh", ""));
+        GUI_CHECK(load_shortcuts(ui) && install_native_shortcuts(ui) && gui_settle(ui));
+        GUI_CHECK(gui_key(ui, "l", 1, 0) && ui->log_visible && gui_key(ui, "l", 1, 0) && !ui->log_visible);
+    }
     return 1;
 }
 
@@ -470,7 +483,8 @@ static int gui_options(ui_state *ui, const char *archive)
     GUI_CHECK(xxwidgets_recent_files_limit(ui->recent) == 10 && ui->size_units == 0 && !xfu_native_shell_smoke_on_top(ui->window));
     GUI_CHECK(xxwidgets_app_set_modal_poll(ui->app, gui_drive_choices, &dialog) == XXWIDGETS_OK);
     GUI_CHECK(gui_menu(ui, XFU_SHELL_OPTIONS) && dialog.seen && dialog.valid);
-    GUI_CHECK(dialog.clicked == 3); /* Recent archives, file sizes, language. */
+    GUI_CHECK(dialog.clicked == 4); /* Recent archives, file sizes, colors, language. */
+    GUI_CHECK(setting_choice(ui, UI_SETTING_STYLE, 3) == 1 && save_setting_choice(ui, UI_SETTING_STYLE, 0));
     GUI_CHECK(xxwidgets_recent_files_limit(ui->recent) == 5 && xxwidgets_recent_files_count(ui->recent) == 1 && ui->size_units == 1);
     GUI_CHECK(setting_text(ui, UI_SETTING_LANGUAGE, text, sizeof(text)) && !strcmp(text, "English"));
     ui->size_units = 2;
@@ -500,7 +514,8 @@ static int gui_options(ui_state *ui, const char *archive)
     (void)xxwidgets_font_options_init(&ui->fonts);
     GUI_CHECK(apply_fonts(ui) && save_fonts(ui) && gui_settle(ui) && ui->cell_height > cell * 0.9 && ui->cell_height < cell * 1.1);
     for (i = 0; i < XXWIDGETS_FONT_ROLE_COUNT; ++i) {
-        snprintf(text, sizeof(text), UI_SETTING_FONT "%s", font_keys[i]);
+        static const char *const roles[XXWIDGETS_FONT_ROLE_COUNT] = {"Controls", "Tables", "Trees", "Text", "Hex", "Disasm"};
+        snprintf(text, sizeof(text), UI_SETTING_FONT "%s", roles[i]);
         GUI_CHECK(!xx_settings_get(ui->settings, text));
     }
     /* A damaged font setting is ignored. */
@@ -539,7 +554,7 @@ static int gui_language(ui_state *ui, const char *archive)
 static int gui_dialogs(ui_state *ui, const char *archive)
 {
     gui_dialog dialogs[] = {{"About XFileUnpacker", NULL, 0, 0, 0, 0},
-                            {"Keyboard shortcuts", "Close", 0, 0, 0, 0},
+                            {"Shortcuts Editor", "Cancel", 0, 0, 0, 0},
                             {"Supported file types", "Close", 0, 0, 0, 0},
                             {"Information", "Close", 0, 0, 0, 0},
                             {"Options", "Cancel", UI_PAGE_FORMS, 0, 0, 0},

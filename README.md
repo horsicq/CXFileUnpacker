@@ -77,7 +77,7 @@ the window remembers. The interface is translated into 23 languages; Russian is
 complete, the others are partial and show the rest in English. See
 [interface language](docs/DETAILS.md#interface-language).
 
-On Windows, shortcuts can be changed in `shortcuts.ini` next to the executable.
+Keyboard shortcuts can be changed in **Options > Shortcuts** on Windows and macOS.
 
 ## Build
 

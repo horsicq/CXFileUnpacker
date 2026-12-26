@@ -254,7 +254,17 @@ static NSString *key_text(unsigned int key)
     else if (key >= XXWIDGETS_KEY_F1 && key < XXWIDGETS_KEY_F1 + 24) character = (unichar)(NSF1FunctionKey + (key - XXWIDGETS_KEY_F1));
     else if (key == XXWIDGETS_KEY_ENTER) character = '\r';
     else if (key == XXWIDGETS_KEY_ESCAPE) character = 27;
+    else if (key == XXWIDGETS_KEY_TAB) character = '\t';
+    else if (key == XXWIDGETS_KEY_BACKSPACE) character = NSBackspaceCharacter;
+    else if (key == XXWIDGETS_KEY_DELETE) character = NSDeleteFunctionKey;
     else if (key == XXWIDGETS_KEY_HOME) character = NSHomeFunctionKey;
+    else if (key == XXWIDGETS_KEY_END) character = NSEndFunctionKey;
+    else if (key == XXWIDGETS_KEY_PAGEUP) character = NSPageUpFunctionKey;
+    else if (key == XXWIDGETS_KEY_PAGEDOWN) character = NSPageDownFunctionKey;
+    else if (key == XXWIDGETS_KEY_UP) character = NSUpArrowFunctionKey;
+    else if (key == XXWIDGETS_KEY_DOWN) character = NSDownArrowFunctionKey;
+    else if (key == XXWIDGETS_KEY_LEFT) character = NSLeftArrowFunctionKey;
+    else if (key == XXWIDGETS_KEY_RIGHT) character = NSRightArrowFunctionKey;
     return character ? [NSString stringWithCharacters:&character length:1] : nil;
 }
 
@@ -268,6 +278,7 @@ static void show_shortcuts(xfu_native_shell *shell, NSMenu *menu)
             continue;
         }
         if ([item action] != NSSelectorFromString(@"menuActivated:") || [item tag] < 0 || (size_t)[item tag] >= shell->action_count) continue;
+        [item setKeyEquivalent:@""]; /* The user may have taken its key away. */
         for (i = 0; i < shell->shortcut_count; ++i) {
             NSEventModifierFlags flags = 0;
             NSString *key = key_text(shell->shortcuts[i].key);
@@ -367,40 +378,6 @@ void xfu_native_shell_set_hint(xfu_native_shell *shell, xxwidgets_widget *browse
         [shell->hint setStringValue:message];
         [shell->hint setFrame:NSMakeRect(0, floor((NSHeight(area) - 70) / 2), NSWidth(area), 70)];
         [shell->hint setHidden:NO];
-    }
-}
-
-static void append_key(NSMutableString *text, unsigned int key, unsigned int modifiers)
-{
-    if (modifiers & XXWIDGETS_MOD_CTRL) [text appendString:@"Control+"];
-    if (modifiers & XXWIDGETS_MOD_ALT) [text appendString:@"Option+"];
-    if (modifiers & XXWIDGETS_MOD_SHIFT) [text appendString:@"Shift+"];
-    if (modifiers & XXWIDGETS_MOD_META) [text appendString:@"Command+"];
-    if (key >= XXWIDGETS_KEY_F1 && key < XXWIDGETS_KEY_F1 + 24) [text appendFormat:@"F%u", key - XXWIDGETS_KEY_F1 + 1];
-    else if (key == XXWIDGETS_KEY_ENTER) [text appendString:@"Return"];
-    else if (key == XXWIDGETS_KEY_ESCAPE) [text appendString:@"Esc"];
-    else if (key == XXWIDGETS_KEY_HOME) [text appendString:@"Home"];
-    else [text appendFormat:@"%C", (unichar)key];
-}
-
-char *xfu_native_shell_shortcuts_text(const xfu_native_shell *shell)
-{
-    @autoreleasepool {
-        NSMutableString *text = [NSMutableString string];
-        size_t i, j;
-        if (!shell) return NULL;
-        for (i = 0; i < sizeof(menu_commands) / sizeof(menu_commands[0]); ++i)
-            for (j = 0; menu_commands[i].label && j < shell->shortcut_count; ++j) {
-                NSString *label;
-                if (shell->shortcuts[j].action != (int)menu_commands[i].action || !key_text(shell->shortcuts[j].key)) continue;
-                label = [[NSString stringWithUTF8String:XXTR(menu_commands[i].label)] stringByReplacingOccurrencesOfString:@"..." withString:@""];
-                label = [label stringByReplacingOccurrencesOfString:@"\u2026" withString:@""];
-                [text appendFormat:@"%@:  ", label];
-                append_key(text, shell->shortcuts[j].key, shell->shortcuts[j].modifiers);
-                [text appendString:@"\n"];
-                break;
-            }
-        return strdup([text UTF8String]);
     }
 }
 
@@ -604,11 +581,6 @@ int xfu_native_shell_archive_menu(xfu_native_shell *shell, xxwidgets_widget *bro
     if (xxwidgets_popup_menu(browser, x, y, items, count, &chosen) != XXWIDGETS_OK) return 0;
     if (chosen >= 0 && (size_t)chosen < count && actions[chosen]) shell->callback(shell->user, actions[chosen], NULL);
     return 1;
-}
-
-void xfu_native_shell_set_on_top(xxwidgets_widget *window, int on_top)
-{
-    [(NSWindow *)xxwidgets_widget_native_handle(window) setLevel:on_top ? NSFloatingWindowLevel : NSNormalWindowLevel];
 }
 
 void xfu_native_shell_information(xxwidgets_widget *window, const char *text)

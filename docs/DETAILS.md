@@ -817,7 +817,12 @@ You can launch the GUI or TUI with an archive path to browse, or pass the same
 
 ## Keyboard shortcuts
 
-On Windows, the GUI loads `shortcuts.ini` beside `XFileUnpacker.exe` at startup.
+Change shortcuts in **Options > Shortcuts** on Windows and macOS; on macOS
+**Help > Keyboard shortcuts...** opens the same editor. The choices are kept in
+the settings and take effect at once.
+
+To set the standard keys for everyone who uses a copy of the program, put
+`shortcuts.ini` beside the executable. It is read at startup.
 Edit its `[shortcuts]` entries and restart the application to apply them. Missing
 entries use defaults; an empty value disables that action's shortcut. Builds
 copy the default file only when none exists, preserving local overrides. An

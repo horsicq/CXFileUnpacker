@@ -77,6 +77,9 @@ typedef pthread_t ui_thread;
 #define UI_SETTING_SIZE_UNITS "UI/SizeUnits"
 #define UI_SETTING_LANGUAGE "UI/Language"
 #define UI_SETTING_FONT "UI/Font/" /* Followed by the role. */
+#define UI_SETTING_STYLE "UI/Style"
+#define UI_SETTING_SHORTCUTS "UI/Shortcuts/" /* Followed by the command. */
+#define UI_SHORTCUT_COUNT 13
 #define UI_CATALOG_PREFIX "xfileunpacker_"
 
 typedef struct ui_job {
@@ -176,6 +179,11 @@ typedef struct ui_state {
     size_t translation_line; /* Where that catalog is damaged. */
     int translated, translation_failed, translation_missing;
     xxwidgets_font_options fonts;
+#ifdef XFU_DESKTOP_SHELL
+    xxwidgets_shortcut_set shortcuts;
+    xxwidgets_shortcut_command shortcut_commands[UI_SHORTCUT_COUNT]; /* With the standard keys below. */
+    char standard_keys[UI_SHORTCUT_COUNT][128];
+#endif
     size_t options_page;
     int size_units; /* 0 as the system's file manager, 1 decimal, 2 binary. */
     int running, closing, smoke, exit_code, columns, rows, layout_ready, log_visible, busy, advanced_visible, force_enabled, options_requested, about_requested,
@@ -1335,9 +1343,9 @@ static void show_supported_types(ui_state *ui)
 }
 
 /* Options: the checkboxes by page; the choices are added after them. */
-enum { UI_PAGE_EXTRACTING = 0, UI_PAGE_WINDOW, UI_PAGE_LANGUAGE, UI_PAGE_FORMS, UI_PAGE_FONTS = UI_PAGE_FORMS, UI_PAGE_COUNT };
+enum { UI_PAGE_EXTRACTING = 0, UI_PAGE_WINDOW, UI_PAGE_LANGUAGE, UI_PAGE_FORMS, UI_PAGE_FONTS = UI_PAGE_FORMS, UI_PAGE_SHORTCUTS, UI_PAGE_COUNT };
 static const struct ui_option {
-    int page, desktop; /* desktop: only where the desktop shell does it. */
+    int page, desktop; /* desktop: 1 only where the desktop shell does it, 2 in any native window. */
     const char *label, *key;
     int fallback;
 } ui_options[] = {{UI_PAGE_EXTRACTING, 0, XXTR_NOOP("Extract into <archive>.unp next to the archive"), UI_SETTING_EXTRACT_BESIDE, 1},
@@ -1349,7 +1357,7 @@ static const struct ui_option {
                   {UI_PAGE_WINDOW, 0, XXTR_NOOP("Show all details of each file"), UI_SETTING_ADVANCED, 0},
                   {UI_PAGE_WINDOW, 1, XXTR_NOOP("Show the operation log"), UI_SETTING_LOG, 0},
                   {UI_PAGE_WINDOW, 1, XXTR_NOOP("Open the log when something goes wrong"), UI_SETTING_LOG_ON_ERROR, 1},
-                  {UI_PAGE_WINDOW, 1, XXTR_NOOP("Keep the window above other windows"), UI_SETTING_ON_TOP, 0},
+                  {UI_PAGE_WINDOW, 2, XXTR_NOOP("Keep the window above other windows"), UI_SETTING_ON_TOP, 0},
                   {UI_PAGE_WINDOW, 1, XXTR_NOOP("Remember the window size"), UI_SETTING_KEEP_SIZE, 0},
 #ifdef __APPLE__
                   {UI_PAGE_WINDOW, 1, XXTR_NOOP("Remember recently opened archives"), UI_SETTING_RECENT, 1},
@@ -1360,30 +1368,13 @@ static const struct ui_option {
 
 static int setting_text(const ui_state *ui, const char *key, char *text, size_t capacity)
 {
-    const xx_settings_value *value = ui->settings ? xx_settings_get(ui->settings, key) : NULL;
-    text[0] = 0;
-    if (!value || value->type != XX_SETTINGS_VALUE_STRING || !value->data.buffer.data || value->data.buffer.size >= capacity) return 0;
-    memcpy(text, value->data.buffer.data, value->data.buffer.size);
-    text[value->data.buffer.size] = 0;
-    return 1;
+    return xxwidgets_settings_get_text(ui->settings, key, text, capacity);
 }
 
 /* An empty text removes the key: the default again. */
 static int save_setting_text(ui_state *ui, const char *key, const char *text)
 {
-    char stored[256];
-    xx_settings_value value;
-    setting_text(ui, key, stored, sizeof(stored));
-    if (!strcmp(stored, text)) return 1;
-    if (!text[0]) (void)xx_settings_remove(ui->settings, key);
-    else {
-        memset(&value, 0, sizeof(value));
-        value.type = XX_SETTINGS_VALUE_STRING;
-        value.data.buffer.data = text;
-        value.data.buffer.size = strlen(text);
-        if (xx_settings_set(ui->settings, key, &value) != XXFC_OK) return 0;
-    }
-    return xx_settings_save(ui->settings) == XXFC_OK;
+    return xxwidgets_settings_set_text(ui->settings, key, text) == XXWIDGETS_OK;
 }
 
 /* A choice is stored as its position in a fixed list; 0 is the default. */
@@ -1402,43 +1393,14 @@ static int save_setting_choice(ui_state *ui, const char *key, int choice)
     return save_setting_text(ui, key, text);
 }
 
-/* Fonts are "size,bold,italic,family", as Detect It Easy's C edition keeps them. */
-static const char *const font_keys[XXWIDGETS_FONT_ROLE_COUNT] = {"Controls", "Tables", "Trees", "Text", "Hex", "Disasm"};
-
 static void load_fonts(ui_state *ui)
 {
-    size_t i;
-    (void)xxwidgets_font_options_init(&ui->fonts);
-    for (i = 0; i < XXWIDGETS_FONT_ROLE_COUNT; ++i) {
-        char key[64], text[192], family[128] = "";
-        unsigned int size = 0;
-        int bold = 0, italic = 0, used = 0;
-        snprintf(key, sizeof(key), UI_SETTING_FONT "%s", font_keys[i]);
-        if (!setting_text(ui, key, text, sizeof(text)) || sscanf(text, "%4u,%1d,%1d,%n", &size, &bold, &italic, &used) != 3 || !used) continue;
-        if (strlen(text + used) >= sizeof(family) || (size && (size < 4 || size > 96)) || bold < 0 || bold > 1 || italic < 0 || italic > 1) continue;
-        strcpy(ui->fonts.fonts[i].family, text + used);
-        ui->fonts.fonts[i].point_size = size;
-        ui->fonts.fonts[i].bold = bold;
-        ui->fonts.fonts[i].italic = italic;
-    }
+    xxwidgets_settings_get_fonts(ui->settings, UI_SETTING_FONT, &ui->fonts);
 }
 
-/* Only what differs from the defaults is stored. */
 static int save_fonts(ui_state *ui)
 {
-    xxwidgets_font_options defaults;
-    size_t i;
-    int okay = 1;
-    (void)xxwidgets_font_options_init(&defaults);
-    for (i = 0; i < XXWIDGETS_FONT_ROLE_COUNT; ++i) {
-        const xxwidgets_font *font = &ui->fonts.fonts[i], *usual = &defaults.fonts[i];
-        char key[64], text[192] = "";
-        snprintf(key, sizeof(key), UI_SETTING_FONT "%s", font_keys[i]);
-        if (strcmp(font->family, usual->family) || font->point_size != usual->point_size || !font->bold != !usual->bold || !font->italic != !usual->italic)
-            snprintf(text, sizeof(text), "%u,%d,%d,%s", font->point_size, font->bold != 0, font->italic != 0, font->family);
-        if (!save_setting_text(ui, key, text)) okay = 0;
-    }
-    return okay;
+    return xxwidgets_settings_set_fonts(ui->settings, UI_SETTING_FONT, &ui->fonts) == XXWIDGETS_OK;
 }
 
 static int fonts_equal(const xxwidgets_font_options *a, const xxwidgets_font_options *b)
@@ -1547,9 +1509,12 @@ static int apply_fonts(ui_state *ui)
 static void apply_window_options(ui_state *ui)
 {
     ui->size_units = setting_choice(ui, UI_SETTING_SIZE_UNITS, 3);
-#ifdef XFU_DESKTOP_SHELL
-    if (desktop_shell(ui)) xfu_native_shell_set_on_top(ui->window, xxwidgets_settings_get_bool(ui->settings, UI_SETTING_ON_TOP, 0));
-#endif
+    if (ui->backend != XXWIDGETS_BACKEND_NATIVE) return;
+    (void)xxwidgets_window_set_topmost(ui->window, xxwidgets_settings_get_bool(ui->settings, UI_SETTING_ON_TOP, 0));
+    if (xxwidgets_app_color_scheme_available(ui->app)) {
+        static const xxwidgets_color_scheme schemes[] = {XXWIDGETS_COLORS_SYSTEM, XXWIDGETS_COLORS_LIGHT, XXWIDGETS_COLORS_DARK};
+        (void)xxwidgets_app_set_color_scheme(ui->app, schemes[setting_choice(ui, UI_SETTING_STYLE, 3)]);
+    }
 }
 
 #ifdef __APPLE__
@@ -1575,6 +1540,9 @@ static int open_recent(ui_state *ui)
 }
 #endif
 
+#ifdef XFU_DESKTOP_SHELL
+static int install_native_shortcuts(ui_state *ui);
+#endif
 static xxwidgets_options_form_field *add_field(xxwidgets_form_page_values *page, xxwidgets_form_field_kind kind, const char *label)
 {
     xxwidgets_options_form_field *field = &page->fields[page->count++];
@@ -1598,12 +1566,16 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
 {
     static const char *const titles[UI_PAGE_FORMS] = {XXTR_NOOP("Extracting"), XXTR_NOOP("Window"), XXTR_NOOP("Language")};
     const char *languages[UI_LANGUAGE_CAPACITY], *codes[UI_LANGUAGE_CAPACITY];
-    const char *units[3];
+    const char *units[3], *styles[3];
 #ifdef __APPLE__
     static const char *const limits[] = {"10", "5", "20"};
     xxwidgets_options_form_field *limit = NULL;
 #endif
-    xxwidgets_options_form_field fields[UI_PAGE_FORMS][UI_OPTION_COUNT + 4], *boxes[UI_OPTION_COUNT] = {0}, *size_units, *language;
+    xxwidgets_options_form_field fields[UI_PAGE_FORMS][UI_OPTION_COUNT + 4], *boxes[UI_OPTION_COUNT] = {0}, *size_units, *language, *style = NULL;
+#ifdef XFU_DESKTOP_SHELL
+    xxwidgets_shortcut_edit keys[UI_SHORTCUT_COUNT];
+    xxwidgets_shortcuts_page_values shortcuts = {keys, UI_SHORTCUT_COUNT};
+#endif
     xxwidgets_form_page_values values[UI_PAGE_FORMS];
     xxwidgets_options_page pages[UI_PAGE_COUNT];
     xxwidgets_font_options fonts = ui->fonts;
@@ -1617,7 +1589,7 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
         values[page].count = 0;
     }
     for (i = 0; i < UI_OPTION_COUNT; ++i) {
-        if (ui_options[i].desktop && !desktop) continue;
+        if (ui_options[i].desktop == 2 ? ui->backend != XXWIDGETS_BACKEND_NATIVE : ui_options[i].desktop && !desktop) continue;
         boxes[i] = add_field(&values[ui_options[i].page], XXWIDGETS_FORM_CHECKBOX, XXTR(ui_options[i].label));
         boxes[i]->default_value = ui_options[i].fallback;
         boxes[i]->value = xxwidgets_settings_get_bool(ui->settings, ui_options[i].key, ui_options[i].fallback);
@@ -1629,6 +1601,12 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
     units[1] = XXTR("1 KB = 1000 bytes");
     units[2] = XXTR("1 KB = 1024 bytes");
     size_units = add_choice(&values[UI_PAGE_WINDOW], XXTR("File sizes:"), units, 3, setting_choice(ui, UI_SETTING_SIZE_UNITS, 3));
+    if (ui->backend == XXWIDGETS_BACKEND_NATIVE && xxwidgets_app_color_scheme_available(ui->app)) {
+        styles[0] = XXTR("As the system does");
+        styles[1] = XXTR("Light");
+        styles[2] = XXTR("Dark");
+        style = add_choice(&values[UI_PAGE_WINDOW], XXTR("Colors:"), styles, 3, setting_choice(ui, UI_SETTING_STYLE, 3));
+    }
     setting_text(ui, UI_SETTING_LANGUAGE, current, sizeof(current));
     i = language_choices(current, languages, codes, &selected);
     language = add_choice(&values[UI_PAGE_LANGUAGE], XXTR("Interface language:"), languages, i, selected);
@@ -1641,7 +1619,15 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
         status = xxwidgets_options_page_fonts(&pages[UI_PAGE_FONTS], XXTR("Fonts"), &fonts);
         if (status != XXWIDGETS_OK) return status;
         pages[UI_PAGE_FONTS].height = 23;
-        count = UI_PAGE_COUNT;
+        count = UI_PAGE_FONTS + 1;
+#ifdef XFU_DESKTOP_SHELL
+        if (desktop) {
+            xxwidgets_shortcut_set_get_edits(&ui->shortcuts, keys);
+            status = xxwidgets_options_page_shortcuts(&pages[UI_PAGE_SHORTCUTS], XXTR("Shortcuts"), &shortcuts);
+            if (status != XXWIDGETS_OK) return status;
+            count = UI_PAGE_COUNT;
+        }
+#endif
     }
     if (ui->options_page >= count) ui->options_page = 0;
     status = xxwidgets_options_pages_dialog(ui->window, XXTR("XFileUnpacker - Options"), pages, count, &ui->options_page, accepted);
@@ -1649,6 +1635,13 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
     for (i = 0; i < UI_OPTION_COUNT; ++i)
         if (boxes[i] && xxwidgets_settings_set_bool(ui->settings, ui_options[i].key, boxes[i]->value != 0) != XXWIDGETS_OK) okay = 0;
     if (!save_setting_choice(ui, UI_SETTING_SIZE_UNITS, size_units->value)) okay = 0;
+    if (style && !save_setting_choice(ui, UI_SETTING_STYLE, style->value)) okay = 0;
+#ifdef XFU_DESKTOP_SHELL
+    if (count == UI_PAGE_COUNT && xxwidgets_shortcut_set_set_edits(&ui->shortcuts, keys)) {
+        if (!install_native_shortcuts(ui)) okay = 0;
+        if (xxwidgets_shortcut_set_save(&ui->shortcuts, ui->settings, UI_SETTING_SHORTCUTS) != XXWIDGETS_OK) okay = 0;
+    }
+#endif
 #ifdef __APPLE__
     if (limit && (!save_setting_choice(ui, UI_SETTING_RECENT_LIMIT, limit->value) || !open_recent(ui))) okay = 0;
 #endif
@@ -1656,7 +1649,7 @@ static xxwidgets_status options_dialog(ui_state *ui, int *accepted)
         if (!save_setting_text(ui, UI_SETTING_LANGUAGE, language->value > 0 ? codes[language->value] : "")) okay = 0;
         else show_status(ui, XXTR("The new language is used the next time the program starts."));
     }
-    if (count == UI_PAGE_COUNT && !fonts_equal(&fonts, &ui->fonts)) {
+    if (count > UI_PAGE_FONTS && !fonts_equal(&fonts, &ui->fonts)) {
         xxwidgets_font_options previous = ui->fonts;
         ui->fonts = fonts;
         if (!apply_fonts(ui)) {
@@ -3177,10 +3170,16 @@ static int run_menu_action(ui_state *ui, xfu_shell_action action)
             else if (!reveal_path(ui, ui->last_output)) show_status(ui, XXTR("The extracted files are no longer there."));
             return 1;
         case XFU_SHELL_SHORTCUTS:
-            text = xfu_native_shell_shortcuts_text(ui->shell);
-            if (!text || xxwidgets_text_dialog(ui->window, XXTR("Keyboard shortcuts"), text) != XXWIDGETS_OK) show_status(ui, XXTR("Cannot show the keyboard shortcuts."));
-            free(text);
+        {
+            int accepted = 0;
+            xxwidgets_status status;
+            if (ui->job) return 1;
+            status = xxwidgets_shortcut_set_edit(&ui->shortcuts, ui->window, ui->settings, UI_SETTING_SHORTCUTS, &accepted);
+            if (accepted && !install_native_shortcuts(ui)) status = XXWIDGETS_PLATFORM_ERROR;
+            if (status != XXWIDGETS_OK) show_status(ui, XXTR("Cannot change or save the keyboard shortcuts."));
+            else if (accepted) show_status(ui, XXTR("Keyboard shortcuts saved."));
             return 1;
+        }
         default: return 0;
     }
 }
@@ -3304,82 +3303,53 @@ static int command_sequence(const char *sequence, char *text, size_t capacity)
     return 1;
 }
 
-/* shortcuts.ini is shared with Windows: its Ctrl is the Command key here. */
-static int install_command_shortcuts(ui_state *ui, const xxwidgets_shortcut *shortcuts, size_t count)
-{
-    char sequences[32][128]; /* As long as xxwidgets reads them. */
-    xxwidgets_shortcut bindings[32];
-    size_t i;
-    if (count > 32) return 0;
-    for (i = 0; i < count; ++i) {
-        if (!command_sequence(shortcuts[i].sequence, sequences[i], sizeof(sequences[i]))) return 0;
-        bindings[i].sequence = sequences[i];
-        bindings[i].action = shortcuts[i].action;
-    }
-    if (xxwidgets_window_set_shortcuts(ui->window, bindings, count) != XXWIDGETS_OK) return 0;
-    xfu_native_shell_set_shortcuts(ui->shell, bindings, count);
-    return 1;
-}
 #endif
 
-static int install_native_shortcuts(ui_state *ui)
+/* The commands with shortcuts. The standard keys of this computer are these,
+ * or those of shortcuts.ini beside the program; the user's own, chosen in
+ * Options, are kept in the settings over them. */
+static const xxwidgets_shortcut_command shell_commands[UI_SHORTCUT_COUNT] = {{"open", XXTR_NOOP("Open"), "Ctrl+O", XFU_SHELL_OPEN},
+                                                                            {"extract", XXTR_NOOP("Extract"), "Ctrl+E", XFU_SHELL_EXTRACT},
+                                                                            {"extract_selected", XXTR_NOOP("Extract selected"), "Ctrl+Shift+E", XFU_SHELL_EXTRACT_SELECTED},
+                                                                            {"test", XXTR_NOOP("Test"), "Ctrl+T", XFU_SHELL_TEST},
+                                                                            {"copy_path", XXTR_NOOP("Copy path"), "Ctrl+Shift+C", XFU_SHELL_COPY},
+                                                                            {"information", XXTR_NOOP("Information"), "Alt+Enter", XFU_SHELL_INFO},
+                                                                            {"log", XXTR_NOOP("Operation log"), "Ctrl+L", XFU_SHELL_LOG},
+                                                                            {"cancel", XXTR_NOOP("Cancel"), "Escape", XFU_SHELL_CANCEL},
+                                                                            {"root", XXTR_NOOP("Go to the archive root"), "Ctrl+Home", XFU_SHELL_ROOT},
+                                                                            {"refresh", XXTR_NOOP("Refresh"), "F5", XFU_SHELL_REFRESH},
+                                                                            {"options", XXTR_NOOP("Options"), "Ctrl+Comma", XFU_SHELL_OPTIONS},
+                                                                            {"about", XXTR_NOOP("About"), "F1", XFU_SHELL_ABOUT},
+                                                                            {"quit", XXTR_NOOP("Quit"), "Ctrl+Q", XFU_SHELL_QUIT}};
+
+/* A standard key as this system writes it: shortcuts.ini is shared with
+ * Windows, whose Ctrl is the Command key on macOS. */
+static int set_standard_key(ui_state *ui, size_t index, const char *sequence)
 {
-    static const struct {
-        const char *name, *sequence;
-        xfu_shell_action action;
-    } definitions[] = {{"open", "Ctrl+O", XFU_SHELL_OPEN},
-                       {"extract", "Ctrl+E", XFU_SHELL_EXTRACT},
-                       {"extract_selected", "Ctrl+Shift+E", XFU_SHELL_EXTRACT_SELECTED},
-                       {"test", "Ctrl+T", XFU_SHELL_TEST},
-                       {"copy_path", "Ctrl+Shift+C", XFU_SHELL_COPY},
-                       {"information", "Alt+Enter", XFU_SHELL_INFO},
-                       {"log", "Ctrl+L", XFU_SHELL_LOG},
-                       {"cancel", "Escape", XFU_SHELL_CANCEL},
-                       {"quit", "Ctrl+Q", XFU_SHELL_QUIT},
-                       {"root", "Ctrl+Home", XFU_SHELL_ROOT},
-                       {"refresh", "F5", XFU_SHELL_REFRESH},
-                       {"about", "F1", XFU_SHELL_ABOUT},
-                       {"options", "Ctrl+Comma", XFU_SHELL_OPTIONS}};
-    xx_shortcut defaults[sizeof(definitions) / sizeof(definitions[0])];
-    xxwidgets_shortcut_action actions[sizeof(definitions) / sizeof(definitions[0])];
-    xxwidgets_shortcut fallback[sizeof(definitions) / sizeof(definitions[0])];
-    xx_shortcuts *loaded = NULL;
-    xxwidgets_status installed = XXWIDGETS_PLATFORM_ERROR;
-#ifdef _WIN32
-    wchar_t *path = NULL, *slash;
-#endif
-    char *utf8 = NULL;
-    size_t count = sizeof(definitions) / sizeof(definitions[0]);
-    for (size_t i = 0; i < count; ++i) {
-        defaults[i].action = actions[i].name = definitions[i].name;
-        defaults[i].sequence = fallback[i].sequence = definitions[i].sequence;
-        actions[i].action = fallback[i].action = definitions[i].action;
-    }
 #ifdef __APPLE__
-    (void)installed;
-    if (ui->smoke) return install_command_shortcuts(ui, fallback, count);
-    utf8 = xfu_native_shell_shortcuts_path();
-    if (utf8 && xx_shortcuts_load(utf8, defaults, count, &loaded) == XXFC_OK) {
-        xxwidgets_shortcut chosen[sizeof(definitions) / sizeof(definitions[0])];
-        size_t i, j, used = 0;
-        int okay;
-        for (i = 0; i < xx_shortcuts_count(loaded) && used < count; ++i)
-            for (j = 0; j < count; ++j)
-                if (!strcmp(xx_shortcuts_at(loaded, i)->action, actions[j].name)) {
-                    chosen[used].sequence = xx_shortcuts_at(loaded, i)->sequence;
-                    chosen[used++].action = actions[j].action;
-                    break;
-                }
-        okay = install_command_shortcuts(ui, chosen, used);
-        xx_shortcuts_destroy(loaded);
-        free(utf8);
-        if (okay) return 1;
-    } else free(utf8);
-    show_status(ui, XXTR("Cannot apply shortcuts.ini. Using default shortcuts."));
-    return install_command_shortcuts(ui, fallback, count);
+    if (!command_sequence(sequence, ui->standard_keys[index], sizeof(ui->standard_keys[index]))) return 0;
 #else
-    if (ui->smoke) return xxwidgets_window_set_shortcuts(ui->window, fallback, count) == XXWIDGETS_OK;
-    path = (wchar_t *)calloc(32768, sizeof(*path));
+    if (strlen(sequence) >= sizeof(ui->standard_keys[index])) return 0;
+    strcpy(ui->standard_keys[index], sequence);
+#endif
+    ui->shortcut_commands[index] = shell_commands[index];
+    ui->shortcut_commands[index].sequence = ui->standard_keys[index];
+    return 1;
+}
+
+static int load_shortcuts(ui_state *ui)
+{
+    return xxwidgets_shortcut_set_load(&ui->shortcuts, ui->shortcut_commands, UI_SHORTCUT_COUNT, ui->settings, UI_SETTING_SHORTCUTS) == XXWIDGETS_OK;
+}
+
+/* shortcuts.ini beside the program; the caller frees it. */
+static char *shortcuts_file(void)
+{
+#ifdef __APPLE__
+    return xfu_native_shell_shortcuts_path();
+#else
+    wchar_t *path = (wchar_t *)calloc(32768, sizeof(*path)), *slash;
+    char *utf8 = NULL;
     if (path) {
         DWORD length = GetModuleFileNameW(NULL, path, 32768);
         slash = length && length < 32768 ? wcsrchr(path, L'\\') : NULL;
@@ -3388,14 +3358,60 @@ static int install_native_shortcuts(ui_state *ui)
             utf8 = wide_utf8(path);
         }
     }
-    if (utf8 && xx_shortcuts_load(utf8, defaults, count, &loaded) == XXFC_OK) installed = xxwidgets_settings_install_shortcuts(ui->window, loaded, actions, count);
-    xx_shortcuts_destroy(loaded);
-    free(utf8);
     free(path);
-    if (installed == XXWIDGETS_OK) return 1;
-    show_status(ui, XXTR("Cannot apply shortcuts.ini. Using default shortcuts."));
-    return xxwidgets_window_set_shortcuts(ui->window, fallback, count) == XXWIDGETS_OK;
+    return utf8;
 #endif
+}
+
+static int load_standard_keys(ui_state *ui)
+{
+    xx_shortcut defaults[UI_SHORTCUT_COUNT];
+    xx_shortcuts *loaded = NULL;
+    char *path;
+    size_t i, j;
+    int okay;
+    for (i = 0; i < UI_SHORTCUT_COUNT; ++i) {
+        defaults[i].action = shell_commands[i].id;
+        defaults[i].sequence = shell_commands[i].sequence;
+        if (!set_standard_key(ui, i, shell_commands[i].sequence)) return 0;
+    }
+    if (ui->smoke) return load_shortcuts(ui);
+    path = shortcuts_file();
+    okay = path && xx_shortcuts_load(path, defaults, UI_SHORTCUT_COUNT, &loaded) == XXFC_OK;
+    /* A command the file leaves without a key has none. */
+    for (j = 0; okay && j < UI_SHORTCUT_COUNT; ++j) {
+        const char *sequence = "";
+        for (i = 0; i < xx_shortcuts_count(loaded); ++i)
+            if (!strcmp(xx_shortcuts_at(loaded, i)->action, shell_commands[j].id)) sequence = xx_shortcuts_at(loaded, i)->sequence;
+        okay = set_standard_key(ui, j, sequence);
+    }
+    okay = okay && load_shortcuts(ui);
+    xx_shortcuts_destroy(loaded);
+    free(path);
+    if (okay) return 1;
+    show_status(ui, XXTR("Cannot apply shortcuts.ini. Using default shortcuts."));
+    for (i = 0; i < UI_SHORTCUT_COUNT; ++i)
+        if (!set_standard_key(ui, i, shell_commands[i].sequence)) return 0;
+    return load_shortcuts(ui);
+}
+
+static int install_native_shortcuts(ui_state *ui)
+{
+    if (xxwidgets_shortcut_set_install(&ui->shortcuts, ui->window, NULL, 0) != XXWIDGETS_OK) return 0;
+#ifdef __APPLE__
+    {
+        /* The menu shows them. */
+        xxwidgets_shortcut bindings[UI_SHORTCUT_COUNT];
+        size_t i, count = 0;
+        for (i = 0; i < ui->shortcuts.count; ++i) {
+            if (!ui->shortcuts.keys[i][0]) continue;
+            bindings[count].sequence = ui->shortcuts.keys[i];
+            bindings[count++].action = ui->shortcuts.commands[i].action;
+        }
+        xfu_native_shell_set_shortcuts(ui->shell, bindings, count);
+    }
+#endif
+    return 1;
 }
 #endif
 
@@ -5447,7 +5463,7 @@ int xfu_ui_run(int argc, char **argv, xxwidgets_backend backend)
     }
 #endif
 #ifdef XFU_DESKTOP_SHELL
-    if (desktop_shell(&ui) && !install_native_shortcuts(&ui)) {
+    if (desktop_shell(&ui) && (!load_standard_keys(&ui) || !install_native_shortcuts(&ui))) {
         ui.exit_code = 2;
         goto cleanup;
     }

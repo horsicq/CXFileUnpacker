@@ -61,11 +61,6 @@ static INT_PTR CALLBACK information_proc(HWND dialog, UINT message, WPARAM wp, L
     return FALSE;
 }
 
-void xfu_native_shell_set_on_top(xxwidgets_widget *window, int on_top)
-{
-    SetWindowPos((HWND)xxwidgets_widget_native_handle(window), on_top ? HWND_TOPMOST : HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-}
-
 void xfu_native_shell_information(xxwidgets_widget *window, const char *text)
 {
     union {

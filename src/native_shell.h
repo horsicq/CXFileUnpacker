@@ -54,8 +54,6 @@ void xfu_native_shell_set_archive_enabled(xfu_native_shell *shell, int enabled);
 int xfu_native_shell_archive_menu(xfu_native_shell *shell, xxwidgets_widget *browser, int x, int y, int busy);
 void xfu_native_shell_destroy(xfu_native_shell *shell);
 /* Resizable, scrollable read-only record information with selectable text. */
-/* Keeps the window above those of other programs. */
-void xfu_native_shell_set_on_top(xxwidgets_widget *window, int on_top);
 void xfu_native_shell_information(xxwidgets_widget *window, const char *text);
 
 #ifdef __APPLE__
@@ -75,8 +73,6 @@ void xfu_native_shell_set_checked(xfu_native_shell *shell, xfu_shell_action acti
 int xfu_native_shell_reveal(const char *path);
 /* A message over the empty member list; NULL removes it. */
 void xfu_native_shell_set_hint(xfu_native_shell *shell, xxwidgets_widget *browser, const char *text);
-/* The menu commands and their key combinations, one per line (caller frees). */
-char *xfu_native_shell_shortcuts_text(const xfu_native_shell *shell);
 /* shortcuts.ini beside the program (caller frees), or NULL. */
 char *xfu_native_shell_shortcuts_path(void);
 #define XFU_SHELL_ARCHIVE_MENU_MAX 16
