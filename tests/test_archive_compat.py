@@ -2836,8 +2836,8 @@ class ArchiveCompatibility(unittest.TestCase):
                 result = self.run_xfu("t", whole, "--verbose")
                 self.assertEqual(result.stdout + result.stderr, "".join(member + " -- OK\n" for member in contents))
         # The frames xfu writes, compressed: LZ4 without a size; zstd's size
-        # taken out of its frame header (a window as large as its content
-        # stands for it).
+        # taken out of its frame header, which names a window of 128 KiB
+        # for more content than that.
         files = ["a.txt", "b.bin", "c.bin", "d.txt"]
         if self.capabilities["filter"].get("lz4", (False, False))[1]:
             self.run_xfu("a", "xfu.tar.lz4", *files, "--format=pax", "--filter=lz4")
@@ -2850,10 +2850,9 @@ class ArchiveCompatibility(unittest.TestCase):
         if self.capabilities["filter"].get("zstd", (False, False))[1]:
             self.run_xfu("a", "xfu.tar.zst", *files)
             data = (self.root / "xfu.tar.zst").read_bytes()
-            self.assertEqual(data[4], 0xA0)  # one segment, a 4-byte content size
-            size = int.from_bytes(data[5:9], "little")
-            exponent = max(size - 1, 1).bit_length() - 10
-            unsized = data[:4] + bytes([0, exponent << 3]) + data[9:]
+            self.assertEqual(data[4:6], b"\x80\x38")  # a 128 KiB window, a 4-byte content size
+            self.assertGreater(int.from_bytes(data[6:10], "little"), 128 << 10)
+            unsized = data[:4] + bytes([0, data[5]]) + data[10:]
             (self.root / "xfu-cut.tar.zst").write_bytes(unsized[:half])
             self.assert_cut_archive("xfu-cut.tar.zst", ["a.txt", "b.bin"], ["c.bin"],
                                     "xfu-cut.tar.zst: incomplete archive; members before the cut were read "
