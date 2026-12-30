@@ -917,33 +917,86 @@ class ArchiveCompatibility(unittest.TestCase):
         self.assertTrue(name.startswith("a" + "\u0436" * 49), ascii(name))
         self.assertEqual(data, b"cut")
 
-    def test_tar_symlinks_to_any_target_are_placeholders(self):
+    def test_tar_symlinks_inside_and_outside_output(self):
         self.require("format", "tar", operation=0)
-        # A symbolic link's target is a path from its own folder and is never
-        # followed: "../lib/x" (Debian packages, npm .bin links), ".", ".."
-        # and "/etc/passwd" alike give an empty placeholder, and Test passes
-        # them, as for CPIO.  A hard link to "../x" names no member and fails.
-        targets = {"bin/tool": "../lib/tool.so", "node_modules/.bin/cli": "../pkg/cli.js",
-                   "up": "..", "self": ".", "abs": "/etc/passwd", "dots": "name.",
-                   "plain": "lib/tool.so"}
+        inside = {"bin/tool": "../lib/tool.so", "node_modules/.bin/cli": "../pkg/cli.js",
+                  "self": ".", "dots": "name.", "plain": "lib/tool.so"}
+        outside = {"up": "..", "abs": "/etc/passwd", "bad": "../outside"}
         with tarfile.open(self.root / "links.tar", "w", format=tarfile.GNU_FORMAT) as output:
             entry = tarfile.TarInfo("lib/tool.so")
             entry.size = len(self.payload)
             output.addfile(entry, io.BytesIO(self.payload))
-            for name, target in targets.items():
+            for name, target in {**inside, **outside}.items():
                 entry = tarfile.TarInfo(name)
                 entry.type = tarfile.SYMTYPE
                 entry.linkname = target
                 output.addfile(entry)
         tested = self.run_xfu("t", "links.tar", "--verbose")
-        for name in targets:
+        for name in {**inside, **outside}:
             self.assertIn(name + " -- OK", tested.stdout + tested.stderr)
-        self.run_xfu("x", "links.tar", "-olinks")
-        out = self.root / "links"
-        self.assertEqual((out / "lib/tool.so").read_bytes(), self.payload)
-        for name in targets:
-            self.assertFalse((out / name).is_symlink(), name)
-            self.assertEqual((out / name).read_bytes(), b"", name)
+
+        with tarfile.open(self.root / "inside.tar", "w", format=tarfile.GNU_FORMAT) as output:
+            entry = tarfile.TarInfo("lib/tool.so")
+            entry.size = len(self.payload)
+            output.addfile(entry, io.BytesIO(self.payload))
+            for name, target in inside.items():
+                entry = tarfile.TarInfo(name)
+                entry.type = tarfile.SYMTYPE
+                entry.linkname = target
+                output.addfile(entry)
+        can_symlink = True
+        probe = self.root / "_sym_probe"
+        try:
+            probe.symlink_to("links.tar")
+            probe.unlink()
+        except (OSError, NotImplementedError):
+            can_symlink = False
+
+        if can_symlink:
+            self.run_xfu("x", "inside.tar", "-olinks")
+            out = self.root / "links"
+            self.assertEqual((out / "lib/tool.so").read_bytes(), self.payload)
+            for name in inside:
+                self.assertTrue((out / name).is_symlink(), name)
+            self.assertEqual((out / "plain").read_bytes(), self.payload)
+            self.assertEqual((out / "bin/tool").read_bytes(), self.payload)
+        else:
+            res = self.run_xfu("x", "inside.tar", "-olinks", success=False)
+            combined = res.stdout + res.stderr
+            for name, target in inside.items():
+                self.assertIn(name, combined)
+                self.assertIn(target, combined)
+
+        with tarfile.open(self.root / "outside.tar", "w", format=tarfile.GNU_FORMAT) as output:
+            for name, target in outside.items():
+                entry = tarfile.TarInfo(name)
+                entry.type = tarfile.SYMTYPE
+                entry.linkname = target
+                output.addfile(entry)
+        res = self.run_xfu("x", "outside.tar", "-ooutside-links", success=False)
+        combined = res.stdout + res.stderr
+        for name, target in outside.items():
+            self.assertFalse((self.root / "outside-links" / name).exists(), name)
+            self.assertFalse((self.root / "outside-links" / name).is_symlink(), name)
+            self.assertIn(name, combined)
+            self.assertIn(target, combined)
+
+        if can_symlink:
+            with tarfile.open(self.root / "dirlink.tar", "w", format=tarfile.GNU_FORMAT) as output:
+                entry = tarfile.TarInfo("sub")
+                entry.type = tarfile.DIRTYPE
+                output.addfile(entry)
+                entry = tarfile.TarInfo("dirlink")
+                entry.type = tarfile.SYMTYPE
+                entry.linkname = "sub"
+                output.addfile(entry)
+                entry = tarfile.TarInfo("dirlink/evil.txt")
+                entry.size = len(self.payload)
+                output.addfile(entry, io.BytesIO(self.payload))
+            res = self.run_xfu("x", "dirlink.tar", "-odirlink-out", success=False)
+            self.assertIn("dirlink/evil.txt -- FAILED (a link is in the way)", res.stdout + res.stderr)
+            self.assertFalse((self.root / "dirlink-out" / "sub" / "evil.txt").exists())
+
         with tarfile.open(self.root / "hard.tar", "w", format=tarfile.GNU_FORMAT) as output:
             entry = tarfile.TarInfo("d/up")
             entry.type = tarfile.LNKTYPE
