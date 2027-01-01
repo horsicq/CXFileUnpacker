@@ -744,6 +744,15 @@ class ArchiveCompatibility(unittest.TestCase):
         self.run_xfu("x", "deep.tar", "--reader", "native", "-odeep")
         self.assertEqual((self.root / "deep" / name).read_bytes(), self.payload)
 
+    def can_create_file_symlink(self):
+        probe = self.root / "_sym_probe"
+        try:
+            probe.symlink_to("alpha.txt")
+        except (OSError, NotImplementedError):
+            return False
+        probe.unlink()
+        return True
+
     def test_tar_hard_link_chains_and_targets_without_data(self):
         self.require("format", "tar", operation=0)
 
@@ -781,11 +790,23 @@ class ArchiveCompatibility(unittest.TestCase):
         for name in ("x", "y", "gone"):
             self.assertIn("  %s -- FAILED" % name, output)
             self.assertFalse((self.root / "chains" / name).exists())
-        self.assertIn("12 member(s), 3 failed", output)
         out = self.root / "chains"
+        # A symlink has a target of its own. A hard link naming that
+        # symlink has no regular member data to copy.
+        cur = out / "s1/cur"
+        if self.can_create_file_symlink():
+            self.assertIn("12 member(s), 3 failed", output)
+            self.assertTrue(cur.is_symlink())
+            self.assertEqual(os.readlink(cur), "f.txt")
+            self.assertEqual(cur.read_bytes(), self.payload)
+        else:
+            self.assertIn("12 member(s), 4 failed", output)
+            self.assertIn("s1/cur -- FAILED (cannot create symbolic link to 'f.txt'", output)
+            self.assertFalse(os.path.lexists(cur))
         for name in ("s1/f.txt", "s1/g.txt", "s2/g.txt"):
             self.assertEqual((out / name).read_bytes(), self.payload)
-        for name in ("s1/cur", "s2/cur", "s2/d.lnk"):
+        for name in ("s2/cur", "s2/d.lnk"):
+            self.assertFalse((out / name).is_symlink())
             self.assertEqual((out / name).read_bytes(), b"")
         self.assertEqual((out / "early.txt").read_bytes(), b"later\n")
 
@@ -944,13 +965,7 @@ class ArchiveCompatibility(unittest.TestCase):
                 entry.type = tarfile.SYMTYPE
                 entry.linkname = target
                 output.addfile(entry)
-        can_symlink = True
-        probe = self.root / "_sym_probe"
-        try:
-            probe.symlink_to("links.tar")
-            probe.unlink()
-        except (OSError, NotImplementedError):
-            can_symlink = False
+        can_symlink = self.can_create_file_symlink()
 
         if can_symlink:
             self.run_xfu("x", "inside.tar", "-olinks")
@@ -1004,6 +1019,9 @@ class ArchiveCompatibility(unittest.TestCase):
             output.addfile(entry)
         tested = self.run_xfu("t", "hard.tar", "--verbose", success=False)
         self.assertIn("d/up -- FAILED", tested.stdout + tested.stderr)
+        extracted = self.run_xfu("x", "hard.tar", "-ohard", success=False)
+        self.assertIn("d/up -- FAILED (unsupported hard link target '../d/x')", extracted.stdout + extracted.stderr)
+        self.assertFalse(os.path.lexists(self.root / "hard/d/up"))
 
     def test_cpio_symlinks_are_link_placeholders(self):
         self.require("format", "cpio_newc", operation=0)
